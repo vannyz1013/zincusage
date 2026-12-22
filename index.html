@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Fyh5Uc4VPImKd6RdiM+jH1sJ/l+My0tVCwWl9vXRU94=' 'sha256-IANiCVYCmjOF+sBen18o1j9flZ80P9h7ajsak7CHV1I='; style-src 'unsafe-inline'; connect-src https://whaifxqzmagbavnnrnga.supabase.co; form-action 'none'; base-uri 'none'">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#2e1f58">
+<title>ZincUsage</title>
+<style>
+:root { color-scheme: light dark;
+  --bg:#f6f5fa; --card:#ffffff; --ink:#2b2140; --label:#6a6080; --rule:#ebe8f2; --track:#ece8f7; --accent:#6b46d6; --wash:#6b46d61f;
+  --hero:#2e1f58; --heroInk:#ffffff; --heroSoft:#c9bdec; --amber:#8f4a00; --amberBg:#fdf1de; --rose:#b81d50; --roseBg:#fde9ef; --good:#1a7048;
+  --shadow:0 1px 2px #2b21400d, 0 6px 20px #2b21400f; }
+@media (prefers-color-scheme: dark) { :root {
+  --bg:#15121d; --card:#1f1b2a; --ink:#f0edf7; --label:#a9a0bf; --rule:#322c42; --track:#352e49; --accent:#a78bfa; --wash:#a78bfa26;
+  --hero:#33235f; --amber:#f5bd6b; --amberBg:#3b2d18; --rose:#ff8fae; --roseBg:#42202e; --good:#6fd3a0; --shadow:none; } }
+* { box-sizing:border-box; }
+body { margin:0; padding:28px; background:var(--bg); color:var(--ink); font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; font-variant-numeric:tabular-nums; }
+main { max-width:1040px; margin:0 auto; display:grid; gap:20px; }
+h1,h2,h3,h4,p { margin:0; } h2 { font-size:17px; font-weight:600; } h3 { font-size:17px; font-weight:600; }
+.soft { color:var(--label); font-size:14px; }
+.hero { background:var(--hero); color:var(--heroInk); border-radius:20px; padding:24px 28px 26px; }
+.hero .top { display:flex; justify-content:space-between; gap:16px; font-size:14px; color:var(--heroSoft); }
+.hero h1 { font-size:14px; font-weight:600; } 
+.hero .say { font:600 30px/1.25 "Segoe UI Variable Display","Segoe UI",sans-serif; margin-top:18px; text-wrap:balance; }
+.hero .more { color:var(--heroSoft); font-size:16px; margin-top:4px; }
+.cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:20px; }
+.wide { grid-column:span 2; } .wins { display:grid; gap:0 36px; } .wide .wins { grid-template-columns:1fr 1fr; }
+.two { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr)); gap:20px; align-items:start; }
+.card { background:var(--card); border-radius:18px; padding:22px 24px; box-shadow:var(--shadow); min-width:0; }
+.head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; align-items:baseline; }
+.win { margin-top:18px; min-width:0; }
+.num { font:600 36px/1.1 "Segoe UI Variable Display","Segoe UI",sans-serif; } .num small { font-size:18px; font-weight:500; color:var(--label); margin-left:1px; }
+.name { color:var(--label); font-size:14px; }
+.bar { position:relative; height:8px; border-radius:4px; background:var(--track); margin:10px 0 8px; }
+.bar i { position:absolute; inset:0 auto 0 0; border-radius:4px; background:var(--accent); min-width:8px; } .bar i.zero { display:none; } .bar i.high { background:var(--rose); }
+.bar s { position:absolute; top:0; width:2px; height:8px; background:var(--card); }
+.bar u { position:absolute; top:-3px; width:3px; height:14px; border-radius:2px; background:var(--ink); box-shadow:0 0 0 2px var(--card); }
+.pill { display:inline-block; border-radius:8px; padding:3px 10px; font-size:14px; font-weight:600; }
+.amber { color:var(--amber); background:var(--amberBg); } .rose { color:var(--rose); background:var(--roseBg); }
+.foot { text-align:center; }
+.tabs { display:flex; flex-wrap:wrap; gap:4px; background:var(--track); padding:4px; border-radius:12px; }
+.tabs button { font:inherit; font-size:14px; border:0; background:none; color:var(--label); padding:5px 14px; border-radius:9px; cursor:pointer; }
+.tabs button[aria-pressed=true] { background:var(--card); color:var(--ink); font-weight:600; box-shadow:0 1px 3px #2b214026; }
+.plot { position:relative; margin-top:18px; } svg { display:block; width:100%; overflow:visible; }
+svg text { fill:var(--label); font-size:13px; } .grid { stroke:var(--rule); } .area { fill:var(--wash); }
+.line { fill:none; stroke:var(--accent); stroke-width:2; stroke-linejoin:round; stroke-linecap:round; }
+.dot { fill:var(--accent); stroke:var(--card); stroke-width:2; } .cross { stroke:var(--label); stroke-dasharray:3 3; }
+.tip { position:absolute; top:-6px; pointer-events:none; background:var(--ink); color:var(--card); font-size:13px; padding:4px 10px; border-radius:8px; white-space:nowrap; }
+.even { stroke:var(--label); stroke-width:1.5; stroke-dasharray:6 5; fill:none; } .rate { stroke:var(--accent); stroke-width:2; stroke-dasharray:1 6; stroke-linecap:round; fill:none; }
+.now { stroke:var(--rule); }
+.key { display:flex; flex-wrap:wrap; gap:4px 22px; margin-top:12px; font-size:14px; color:var(--label); } .key span { display:flex; align-items:center; gap:8px; } .key svg { width:26px; height:8px; flex:none; }
+.controls { display:flex; flex-wrap:wrap; gap:10px; }
+.empty { padding:34px 0 26px; text-align:center; }
+table { width:100%; border-collapse:collapse; } td,th { text-align:left; padding:8px 8px 8px 0; border-top:1px solid var(--rule); } tr:first-child>* { border-top:0; }
+details.table { margin-top:10px; font-size:14px; } summary { cursor:pointer; }
+summary:focus-visible, button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.plan { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:14px 0; border-top:1px solid var(--rule); } .plan:first-child { border-top:0; } .plan:last-child { padding-bottom:0; }
+.plan b { font-weight:600; } .plan > div:first-child { flex:none; width:196px; } .line30 { position:relative; flex:1; height:2px; background:var(--track); min-width:40px; }
+.line30 i { position:absolute; top:-4px; width:10px; height:10px; margin-left:-5px; border-radius:50%; background:var(--accent); } .line30 i.end { background:var(--rose); }
+.days { min-width:68px; text-align:right; white-space:nowrap; } .good { color:var(--good); }
+#plans, #stops { margin-top:6px; }
+.stopItem { border-top:1px solid var(--rule); } .stopItem:first-child { border-top:0; }
+.stopItem summary { list-style:none; display:flex; justify-content:space-between; gap:12px; padding:12px 0; } .stopItem summary::-webkit-details-marker { display:none; }
+.stopItem summary::after { content:"+"; color:var(--accent); font-size:18px; line-height:1; } .stopItem[open] summary::after { content:"\2212"; }
+.stopItem summary span:first-child { flex:1; font-weight:600; }
+.md { padding:0 0 16px; overflow-wrap:anywhere; font-size:14px; } .md h4 { margin:12px 0 2px; } .md p,.md ul { margin:4px 0; } .md ul { padding-left:20px; }
+.all { font:inherit; font-weight:600; color:var(--accent); background:none; border:0; padding:10px 0 0; cursor:pointer; }
+@media (max-width:900px) { .cards { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+[hidden] { display:none !important; }
+@media (max-width:760px) { body { padding:16px; } .cards, .wide .wins { grid-template-columns:minmax(0,1fr); } .wide { grid-column:auto; } .two { grid-template-columns:minmax(0,1fr); } .hero .say { font-size:24px; } }
+#live { display:grid; gap:20px; }
+.gate { display:grid; gap:16px; max-width:420px; width:100%; margin:0 auto; } .gate label { display:grid; gap:4px; font-weight:600; }
+input { font:inherit; font-size:16px; color:var(--ink); background:var(--bg); border:1px solid var(--label); border-radius:10px; padding:10px 12px; width:100%; } input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.main { font:inherit; font-weight:600; color:#fff; background:#5b38c4; border:0; border-radius:10px; padding:12px; cursor:pointer; } .main:disabled { opacity:.6; }
+.bad { color:var(--rose); font-weight:600; } .bad:empty { display:none; } #out { justify-self:center; }
+</style>
+</head>
+<body>
+<main>
+  <header class="hero"><div class="top"><h1>ZincUsage</h1><span id="status" role="status">Loading…</span></div><p class="say" id="say">Reading your usage…</p><p class="more" id="more"></p></header>
+  <form class="card gate" id="gate" hidden>
+    <label>Email<input id="email" type="email" autocomplete="username" required></label>
+    <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+    <button id="go" class="main">Sign in</button><p id="wrong" class="bad" role="alert"></p>
+  </form>
+  <section class="card gate" id="link" hidden><p>Only continue if you just chose "Phone page" on your own PC.</p>
+    <button id="yes" class="main">Connect</button><button id="no" class="all" type="button">Not now</button><p id="linkWrong" class="bad" role="alert"></p></section>
+  <div id="live" hidden>
+  <section class="cards" id="cards" aria-label="Limits now"></section>
+  <section class="card"><div class="head"><h2>Usage over time</h2><div class="controls"><div class="tabs" id="tabs" role="group" aria-label="Which limit"></div><div class="tabs" id="ranges" role="group" aria-label="Time range"></div></div></div><div id="chart"></div></section>
+  <div class="two">
+    <section class="card"><h2>Plans</h2><div id="plans"></div></section>
+    <section class="card" id="stopCard"><h2>Where an AI was stopped</h2><div id="stops"></div></section>
+  </div>
+  <p class="soft foot" id="foot"></p>
+  </div>
+  <button id="out" class="all" type="button" hidden>Sign out</button>
+</main>
+<script>// The phone page's own part: sign in with the ZincLog account, then feed dashboard.html from Supabase.
+// cloud/build.js puts this in front of the dashboard's script. CONFIG is filled in there.
+(() => {
+  const CONFIG = {"url":"https://whaifxqzmagbavnnrnga.supabase.co","anonKey":"sb_publishable_cXErFJS14JKEE48o0vfp8g_gx9xTY54"};
+  const STORE = 'zincusage-session';
+  const byId = (id) => document.getElementById(id);
+  const saved = () => { try { return JSON.parse(localStorage.getItem(STORE)); } catch { return null; } };
+  const pending = (/^#connect=([0-9a-f]{64})$/.exec(location.hash) || [])[1] || null;
+  if (location.hash) history.replaceState(null, '', location.pathname);
+  class SignedOut extends Error {}
+
+  async function api(path, body, token) {
+    const res = await fetch(CONFIG.url + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { apikey: CONFIG.anonKey, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : null;
+    if (!res.ok) throw Object.assign(new Error((data && (data.msg || data.message || data.error_description)) || `HTTP ${res.status}`), { status: res.status });
+    return data;
+  }
+  function keep(s) {
+    localStorage.setItem(STORE, JSON.stringify({ access: s.access_token, refresh: s.refresh_token, until: Date.now() + (s.expires_in - 60) * 1000 }));
+    return s.access_token;
+  }
+  let renewing = null;
+  async function token() {
+    const s = saved();
+    if (!s) throw new SignedOut();
+    if (s.until > Date.now()) return s.access;
+    renewing ||= api('/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh }).then(keep)
+      .catch((e) => { if (e.status >= 400 && e.status < 500 && e.status !== 429) { localStorage.removeItem(STORE); throw new SignedOut(); } throw e; })
+      .finally(() => { renewing = null; });
+    return renewing;
+  }
+
+  const ago = (s) => (s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 129600 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`);
+  function show(what, title, more) {
+    for (const id of ['gate', 'link']) byId(id).hidden = id !== what;
+    byId('live').hidden = what !== 'live';
+    byId('out').hidden = what === 'gate';
+    if (title) { byId('say').textContent = title; byId('more').textContent = more; byId('status').textContent = ''; }
+  }
+
+  let timer = null;
+  let connecting = pending;
+  window.zincSource = {
+    wait: true,
+    failed: (e) => { if (!(e instanceof SignedOut)) return false; start(); return true; },
+    async load() {
+      const rows = await api('/rest/v1/zincusage_state?select=payload,updated_at', undefined, await token());
+      const row = rows[0];
+      if (!row || !row.payload) {
+        const e = new SignedOut(); // handled by start(): nothing to draw yet
+        e.empty = true; empty = true; throw e;
+      }
+      empty = false;
+      const p = row.payload;
+      const age = (Date.now() - Date.parse(row.updated_at)) / 1000;
+      show('live');
+      return { usage: { ...p.usage, month: p.month, spotify: p.spotify }, rows: p.rows, stops: null,
+        note: age > 900 ? `Your PC is offline. Last numbers: ${ago(age)}` : `From your PC, ${ago(age)}` };
+    },
+  };
+  let empty = false;
+
+  function start() {
+    clearInterval(timer);
+    if (!saved()) return show('gate', 'Sign in to see your usage.', 'Use the same email and password as ZincLog.');
+    if (connecting) return show('link', 'Connect this PC?', 'It will send its usage numbers to your account every 5 minutes.');
+    if (empty) { empty = false; show('none', 'No numbers yet.', 'On your PC, right-click the ZincUsage tray icon and choose "Phone page". New numbers can take 5 minutes.'); }
+    else refresh();
+    // The PC sends every 5 minutes; asking only while the page is on screen keeps the free plan's traffic tiny.
+    timer = setInterval(() => { if (!document.hidden) refresh(); }, 300000);
+  }
+
+  addEventListener('DOMContentLoaded', () => {
+    byId('gate').onsubmit = async (e) => {
+      e.preventDefault();
+      const go = byId('go'); go.disabled = true; byId('wrong').textContent = '';
+      try {
+        keep(await api('/auth/v1/token?grant_type=password', { email: byId('email').value.trim(), password: byId('password').value }));
+        byId('password').value = '';
+        start();
+      } catch (err) {
+        byId('wrong').textContent = err.status === 400 ? 'Wrong email or password.' : err.status === 429 ? 'Too many tries. Wait a minute.' : `Could not sign in: ${err.message}`;
+      } finally { go.disabled = false; }
+    };
+    byId('yes').onclick = async () => {
+      byId('linkWrong').textContent = '';
+      try { await api('/rest/v1/rpc/zincusage_connect', { p_key_hash: connecting }, await token()); connecting = null; empty = true; start(); }
+      catch (err) { if (err instanceof SignedOut) start(); else byId('linkWrong').textContent = `Could not connect: ${err.message}`; }
+    };
+    byId('no').onclick = () => { connecting = null; start(); };
+    byId('out').onclick = async () => {
+      const s = saved(); localStorage.removeItem(STORE);
+      if (s) api('/auth/v1/logout?scope=local', {}, s.access).catch(() => {});
+      byId('live').querySelectorAll('#cards,#chart,#plans,#tabs,#ranges').forEach((n) => n.replaceChildren()); // leave nothing behind
+      start();
+    };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !byId('live').hidden) refresh(); });
+    start();
+  });
+})();
+</script>
+<script>
+const NAMES = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' };
+const SLOTS = [['fiveHour', '5h'], ['weekly', '7d']];
+const $ = (id) => document.getElementById(id);
+// Everything from files or the API goes in as text, never as HTML.
+function el(tag, cls, ...kids) { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter((k) => k != null)); return e; }
+function svg(tag, attrs, text) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; }
+const now = () => Date.now() / 1000;
+const get = async (p) => { const r = await fetch(p); if (!r.ok) throw new Error(r.status); return r.json(); };
+function clock(t) {
+  const d = new Date(t * 1000), time = d.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true });
+  if (d.toDateString() === new Date().toDateString()) return time;
+  return `${d.toLocaleDateString('en-GB', Math.abs(t - now()) > 6 * 86400 ? { day: 'numeric', month: 'short' } : { weekday: 'short' })} ${time}`;
+}
+const day = (iso) => new Date(`${iso}T00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+function until(t) { const s = Math.max(0, t - now()), d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60; return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`; }
+function seconds(slot, w) { const m = /^(\d+)([hd])$/.exec(w.span || ''); return m ? m[1] * (m[2] === 'h' ? 3600 : 86400) : slot === 'fiveHour' ? 18000 : 604800; }
+
+const LONG = { '5h': '5-hour limit', '7d': 'Weekly limit' };
+const nameOf = (w, label) => (w && w.span ? `${w.span.replace('d', '-day').replace(/h$/, '-hour')} limit` : LONG[label]);
+
+function windowRow(slot, label, w) {
+  const bar = el('div', 'bar'), fill = el('i', w.pct === 0 ? 'zero' : w.pct >= 90 ? 'high' : '');
+  fill.style.width = `${Math.min(100, w.pct)}%`;
+  const from = w.resetsAt && (w.startedAt || w.resetsAt - seconds(slot, w));
+  const gone = from ? (now() - from) / (w.resetsAt - from) : null;
+  bar.append(fill);
+  const len = seconds(slot, w); // one part per hour of the 5 hours, or per day of the week
+  const parts = w.startedAt ? 0 : len === 18000 ? 5 : len === 604800 ? 7 : 0;
+  for (let i = 1; i < parts; i++) { const c = el('s'); c.style.left = `calc(${i / parts * 100}% - 1px)`; bar.append(c); }
+  if (gone > 0.02 && gone < 0.98) { const u = el('u'); u.style.left = `${gone * 100}%`; u.title = `${Math.round(gone * 100)}% of the time has passed`; bar.append(u); }
+  const p = w.pace;
+  return el('div', 'win',
+    el('div', 'head', el('span', 'name', nameOf(w, label)), el('span', 'soft', w.resetsAt ? `${until(w.resetsAt)} left` : 'not started')),
+    el('div', 'num', String(w.pct), el('small', '', '%')), bar,
+    p && p.fullAt ? el('span', 'pill amber', `Full about ${clock(p.fullAt)}`) : p ? el('span', 'soft', `On pace for ${p.atReset}% by then`) : null,
+    w.resetsAt ? el('div', 'soft', `Resets ${clock(w.resetsAt)}`) : null);
+}
+
+// The one thing worth knowing first: something stopped, something about to run out, or all fine.
+function drawHero(d) {
+  const all = Object.keys(NAMES).flatMap((k) => (d[k] ? SLOTS.filter(([s]) => d[k][s]).map(([s, l]) => ({ k, w: d[k][s], what: nameOf(d[k][s], l) })) : []));
+  const stopped = Object.keys(NAMES).find((k) => ((d.guard || {})[k] || {}).state === 'blocking');
+  const soon = all.filter((a) => a.w.pace && a.w.pace.fullAt).sort((a, b) => a.w.pace.fullAt - b.w.pace.fullAt)[0];
+  const next = all.filter((a) => a.w.resetsAt && a.w.pct > 0).sort((a, b) => a.w.resetsAt - b.w.resetsAt)[0];
+  let say = 'You have plenty left.', more = next ? `Next reset: ${NAMES[next.k]} ${next.what.toLowerCase()}, in ${until(next.w.resetsAt)}.` : '';
+  if (stopped) { say = `${NAMES[stopped]} is stopped at ${d.guard[stopped].pct}%.`; more = 'The usage guard stopped it. Its summary is below.'; }
+  else if (soon) { say = `${NAMES[soon.k]} runs out about ${clock(soon.w.pace.fullAt)} at this rate.`; more = `Its ${soon.what.toLowerCase()} is at ${soon.w.pct}% and resets in ${until(soon.w.resetsAt)}.`; }
+  $('say').textContent = say; $('more').textContent = more;
+}
+
+function drawCards(d) {
+  drawHero(d);
+  $('cards').replaceChildren(...Object.keys(NAMES).filter((k) => d[k]).map((k) => {
+    const g = (d.guard || {})[k] || {}, stale = now() - d[k].asOf > 900;
+    const flag = { blocking: ['pill rose', 'Stopped'], overridden: ['pill amber', 'Continued by you'], off: ['pill amber', 'Guard off'] }[g.state];
+    const plan = d[k].plan ? d[k].plan[0].toUpperCase() + d[k].plan.slice(1) : '';
+    const wins = SLOTS.filter(([s]) => d[k][s]).map(([s, l]) => windowRow(s, l, d[k][s]));
+    return el('article', wins.length > 1 ? 'card wide' : 'card', el('div', 'head', el('h3', '', NAMES[k]), flag ? el('span', ...flag) : el('span', 'soft', stale ? `Last known ${clock(d[k].asOf)}` : plan)),
+      el('div', 'wins', ...wins));
+  }));
+  const limits = Object.values(d.guard || {}).map((g) => g.limits).find(Boolean);
+  $('foot').textContent = limits ? `The usage guard stops an AI at ${limits.fiveHour}% of a 5-hour limit or ${limits.weekly}% of a longer one. The dark mark on each bar shows how much of the time has passed.` : '';
+}
+
+const GAP_S = 1800; // no samples for this long (PC off): leave a hole, don't draw a line through it
+const LINES = { used: ['line', 'Used'], even: ['even', 'Even pace, reaching 100% at the reset'], rate: ['rate', 'At this rate'] };
+// win: draw this one window from its start to its reset, against an even pace. null: the last 7 days.
+function chart(title, pts, win) {
+  const card = el('div');
+  if (!win && (pts.length < 2 || pts.at(-1)[0] - pts[0][0] < 3600)) { card.append(el('p', 'soft empty', 'Not enough history yet. This fills in while ZincUsage runs.')); return card; }
+  const W = Math.max(300, $('chart').clientWidth), H = 250, L = 44, R = 10, T = 10, B = 28;
+  const t0 = win ? win.from : now() - 7 * 86400, t1 = win ? win.to : now(), len = t1 - t0;
+  const X = (t) => L + (W - L - R) * (t - t0) / len, Y = (v) => T + (H - T - B) * (1 - v / 100);
+  const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': `${title}, now ${pts.at(-1)[1]}%` });
+  const seg = (cls, a, b) => svg('line', { class: cls, x1: X(a[0]), y1: Y(a[1]), x2: X(b[0]), y2: Y(b[1]) });
+  for (const v of [0, 50, 100]) s.append(seg('grid', [t0, v], [t1, v]), svg('text', { x: L - 8, y: Y(v) + 4, 'text-anchor': 'end' }, `${v}%`));
+  // Labels: hours for a 5-hour window, days otherwise, thinned to what fits.
+  const step = len <= 86400 ? 3600 : 86400, marks = [], d0 = new Date(t0 * 1000);
+  if (step === 3600) d0.setMinutes(60, 0, 0); else d0.setHours(24, 0, 0, 0);
+  for (const d = new Date(d0); d / 1000 < t1; step === 3600 ? d.setHours(d.getHours() + 1) : d.setDate(d.getDate() + 1)) marks.push(d / 1000);
+  const every = Math.ceil(marks.length / Math.max(2, Math.floor((W - L) / 78)));
+  marks.forEach((t, i) => {
+    if (i % every || X(t) > W - 24 || X(t) < L + 12) return;
+    const d = new Date(t * 1000);
+    s.append(svg('text', { x: X(t), y: H - 6, 'text-anchor': 'middle' }, step === 3600 ? d.toLocaleTimeString('en-GB', { hour: 'numeric', hour12: true })
+      : d.toLocaleDateString('en-GB', len > 8 * 86400 ? { day: 'numeric', month: 'short' } : { weekday: 'short', day: 'numeric' })));
+  });
+  const shown = ['used'], end = pts.at(-1);
+  if (win) {
+    s.append(seg('even', [t0, 0], [t1, 100])); shown.push('even');
+    const p = win.pace;
+    if (p) { s.append(seg('rate', end, p.fullAt ? [p.fullAt, 100] : [t1, p.atReset])); shown.push('rate'); }
+  }
+  const runs = []; pts.forEach((p, i) => { if (!i || p[0] - pts[i - 1][0] > GAP_S) runs.push([]); runs.at(-1).push(p); });
+  const path = (q) => q.map(([t, v], i) => `${i ? 'L' : 'M'}${X(t).toFixed(1)} ${Y(v).toFixed(1)}`).join('');
+  s.append(svg('path', { class: 'area', d: runs.map((q) => `${path(q)}L${X(q.at(-1)[0]).toFixed(1)} ${Y(0)}L${X(q[0][0]).toFixed(1)} ${Y(0)}Z`).join('') }), svg('path', { class: 'line', d: runs.map(path).join('') }));
+  const cross = svg('line', { class: 'cross', y1: T, y2: H - B, visibility: 'hidden' });
+  const dot = svg('circle', { class: 'dot', r: 5, cx: X(end[0]), cy: Y(end[1]) }), tip = el('div', 'tip'); tip.hidden = true;
+  s.append(cross, dot);
+  const plot = el('div', 'plot', s, tip);
+  plot.onpointermove = (e) => {
+    const m = s.getScreenCTM(); if (!m) return;
+    const t = t0 + ((e.clientX - m.e) / m.a - L) / (W - L - R) * len;
+    const p = pts.reduce((a, b) => (Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a)), x = X(p[0]);
+    cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.setAttribute('visibility', 'visible');
+    dot.setAttribute('cx', x); dot.setAttribute('cy', Y(p[1]));
+    tip.textContent = `${p[1]}%  ${clock(p[0])}${win ? `  (even pace ${Math.round((p[0] - t0) / len * 100)}%)` : ''}`; tip.hidden = false;
+    const px = x * m.a + m.e - plot.getBoundingClientRect().left;
+    tip.style.left = `${Math.max(0, Math.min(plot.clientWidth - tip.offsetWidth, px - tip.offsetWidth / 2))}px`;
+  };
+  plot.onpointerleave = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); dot.setAttribute('cx', X(end[0])); dot.setAttribute('cy', Y(end[1])); };
+  card.append(plot);
+  if (shown.length > 1) card.append(el('div', 'key', ...shown.map((k) => { const i = svg('svg', { viewBox: '0 0 26 8', 'aria-hidden': true }); i.append(svg('line', { class: LINES[k][0], x1: 1, x2: 25, y1: 4, y2: 4 })); return el('span', '', i, LINES[k][1]); })));
+  const days = new Map(); for (const [t, v] of pts) { const k = new Date(t * 1000).toDateString(); days.set(k, Math.max(v, days.get(k) || 0)); }
+  card.append(el('details', 'table', el('summary', 'soft', 'Show as table'), el('table', '', el('tr', '', el('th', '', 'Day'), el('th', '', 'Highest')), ...[...days].map(([k, v]) => el('tr', '', el('td', '', k), el('td', '', `${v}%`))))));
+  return card;
+}
+
+// Codex's limits vary (5h, 7d, 30d, or two at once) and can change places, so a limit's history is found by its
+// length, or by its reset time in rows from before lengths were saved.
+const lengthOf = (s, w) => w.span || (s === 'fiveHour' ? '5h' : '7d');
+function pointOf(row, slot, w) {
+  const near = (p) => w.resetsAt && p[1] && Math.abs(p[1] - w.resetsAt) <= 600;
+  const all = SLOTS.filter(([s]) => row[s]).map(([s]) => ({ s, p: row[s] }));
+  const hit = all.find((x) => near(x.p)) || all.find((x) => lengthOf(x.s, { span: x.p[2] }) === lengthOf(slot, w));
+  return hit && hit.p;
+}
+
+let hovering = false, picked = null, range = 'window', latest = null;
+function drawCharts(rows, d) {
+  latest = [rows, d];
+  if (hovering || $('chart').querySelector('details[open]')) return; // don't pull it from under the reader
+  const all = Object.keys(NAMES).flatMap((k) => SLOTS.filter(([s]) => d[k] && d[k][s]).map(([s, l]) => ({ id: k + lengthOf(s, d[k][s]), slot: s, w: d[k] && d[k][s], label: `${NAMES[k]} ${(d[k] && d[k][s] && d[k][s].span) || l}`,
+    // The reading on the cards goes last, so the line always ends at the number shown above.
+    raw: [...rows.flatMap((r) => { const p = r[k] && pointOf(r[k], s, d[k][s]); return p ? [[r.t, p[0], p[1]]] : []; }), ...(d[k] && d[k][s] ? [[Math.min(now(), d[k].asOf || now()), d[k][s].pct, d[k][s].resetsAt]] : [])].sort((a, b) => a[0] - b[0]) }))).filter((c) => c.raw.length);
+  const c = all.find((x) => x.id === picked) || all.find((x) => x.w && x.w.pace && x.w.pace.fullAt) || all[0];
+  const button = (text, on, id, click) => { const b = el('button', '', text); b.type = 'button'; b.dataset.id = id; b.setAttribute('aria-pressed', on); b.onclick = () => { click(); $('chart').replaceChildren(); drawCharts(...latest); document.querySelector(`[data-id=${id}]`).focus(); }; return b; };
+  $('tabs').hidden = all.length < 2;
+  $('tabs').replaceChildren(...all.map((x) => button(x.label, x === c, x.id, () => { picked = x.id; })));
+  $('ranges').replaceChildren(button('This window', range === 'window', 'window', () => { range = 'window'; }), button('7 days', range === 'week', 'week', () => { range = 'week'; }));
+  if (!c) return $('chart').replaceChildren(el('p', 'soft empty', 'No usage yet.'));
+  const w = c.w;
+  if (range === 'week') return $('chart').replaceChildren(chart(c.label, c.raw.filter((p) => p[0] > now() - 7 * 86400)));
+  if (!w || !w.resetsAt || !w.pct) return $('chart').replaceChildren(el('p', 'soft empty', `${c.label} has not been used in this window yet.`));
+  const from = w.startedAt || w.resetsAt - seconds(c.slot, w);
+  const pts = c.raw.filter((p) => p[0] >= from && p[2] && Math.abs(p[2] - w.resetsAt) <= 600);
+  $('chart').replaceChildren(chart(c.label, pts, { from, to: w.resetsAt, pace: w.pace }));
+}
+$('chart').onpointerenter = () => { hovering = true; };
+$('chart').onpointerleave = () => { hovering = false; };
+addEventListener('resize', () => { if (latest) drawCharts(...latest); });
+
+function drawPlans(d) {
+  const plans = ['claude', 'codex'].filter((k) => d.month[k]).map((k) => [NAMES[k], d.month[k].planDate, d.month[k].cancels, null]);
+  if (d.spotify) plans.push([d.spotify.name, d.spotify.next, d.spotify.cancels, d.spotify.price]);
+  plans.sort((a, b) => a[1].localeCompare(b[1]));
+  $('plans').replaceChildren(...plans.map(([name, date, cancels, price]) => {
+    const left = Math.round((new Date(`${date}T00:00`) - new Date().setHours(0, 0, 0, 0)) / 86400000);
+    const when = left < 0 ? '' : left === 0 ? 'Today' : left === 1 ? 'Tomorrow' : `${left} days`;
+    const line = el('div', 'line30'), mark = el('i', cancels ? 'end' : ''); mark.style.left = `${Math.max(0, Math.min(100, left / 31 * 100))}%`; line.append(mark); line.title = 'From today to 31 days ahead';
+    return el('div', 'plan', el('div', '', el('b', '', name), el('div', 'soft', `${cancels ? (left < 0 ? 'Ended' : 'Ends') : 'Renews'} ${day(date)}${price ? `, ${price.replace(/ /g, "\u00a0")}` : ''}`)), line,
+      el('div', 'days', when ? el('span', cancels && left <= 7 ? 'pill rose' : cancels ? '' : 'good', when) : null));
+  }));
+}
+
+function markdown(text) {
+  const box = el('div', 'md'); let list = null;
+  const inline = (t) => t.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((p) => (p.startsWith('**') && p.length > 4 ? el('b', '', p.slice(2, -2)) : /^`.+`$/.test(p) ? el('code', '', p.slice(1, -1)) : p));
+  for (const line of text.split(/\r?\n/)) {
+    const h = /^#+\s+(.*)/.exec(line), li = /^\s*(?:[-*]|\d+\.)\s+(.*)/.exec(line);
+    if (li) { if (!list) box.append(list = el('ul')); list.append(el('li', '', ...inline(li[1]))); continue; }
+    if (list && /^\s+\S/.test(line)) { list.lastChild.append(' ', ...inline(line.trim())); continue; }
+    list = null;
+    if (h) box.append(el('h4', '', ...inline(h[1]))); else if (line.trim()) box.append(el('p', '', ...inline(line)));
+  }
+  return box;
+}
+
+let stopsShown = 5, stopsKey = '';
+function drawStops(names) {
+  const key = `${names[0]}|${names.length}|${stopsShown}`; if (key === stopsKey) return; stopsKey = key;
+  const items = names.slice(0, stopsShown).map((name) => {
+    const m = /^(\d{4}-\d\d-\d\d)_(\d\d)(\d\d)_([a-z]+)_(.+)\.md$/.exec(name);
+    const item = el('details', 'stopItem', el('summary', '', el('span', '', m ? `${NAMES[m[4]] || m[4]}, ${m[5].replace(/_/g, ' ')}` : name), el('span', 'soft', m ? `${day(m[1])}, ${m[2]}:${m[3]}` : '')));
+    item.addEventListener('toggle', async () => {
+      if (!item.open || item.children.length > 1) return;
+      item.append(await source.stop(name).then(markdown, () => el('p', 'soft', 'Could not read this file.')));
+    });
+    return item;
+  });
+  if (!items.length) items.push(el('p', 'soft', 'None yet.'));
+  if (names.length > stopsShown) { const b = el('button', 'all', `Show all ${names.length}`); b.onclick = () => { stopsShown = names.length; drawStops(names); }; items.push(b); }
+  $('stops').replaceChildren(...items);
+}
+
+// Where the numbers come from: this PC's server, or (cloud/page.js) the copy the PC sends to the phone page.
+const source = window.zincSource || {
+  load: async () => { const [usage, rows, stops] = await Promise.all([get('/api/usage'), get('/api/history'), get('/api/stops')]); return { usage, rows, stops }; },
+  stop: (name) => get(`/api/stop?name=${encodeURIComponent(name)}`),
+};
+async function refresh() {
+  try {
+    const { usage, rows, stops, note } = await source.load();
+    drawCards(usage); drawCharts(rows, usage); drawPlans(usage);
+    $('stopCard').hidden = !stops; if (stops) drawStops(stops);
+    $('status').textContent = note || `Updated ${new Date().toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true })}`;
+  } catch (e) {
+    if (source.failed && source.failed(e)) return;
+    $('status').textContent = 'Not connected'; $('say').textContent = 'The dashboard lost its connection.'; $('more').textContent = source.failed ? 'Check your internet, then reload.' : 'Open it again from the tray icon.';
+  }
+}
+if (!source.wait) { refresh(); setInterval(refresh, 15000); }
+</script>
+</body>
+</html>
