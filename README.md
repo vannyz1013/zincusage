@@ -4,6 +4,8 @@
 
 A small always-on-top Windows widget for your AI plan limits, and when your subscriptions renew.
 
+Built with AI coding tools (Claude Code); the idea, design choices and testing are mine.
+
 ## What it shows
 All percentages show **usage consumed**, not the percentage remaining.
 
@@ -53,8 +55,8 @@ forecast, the last 7 days, plan dates, and the summaries the usage guard made an
 - The 7-day lines come from `~/.claude/usage-history.jsonl`: one line every 5 minutes while the widget runs, kept 60 days.
 
 ## Controls
-- **Command Center:** click **Usage settings** (or type `usage-settings`) to choose plans, layout, theme and background. Click **Apply** to save.
-- **From your pet:** tap its butterfly clip to show usage; tap again to hide it. This keeps your selected layout. Use the **≡** button on any shape or the tray menu for product and layout controls.
+- **Command Center (optional; my own launcher, not in this repo):** click **Usage settings** (or type `usage-settings`) to choose plans, layout, theme and background. Click **Apply** to save.
+- **From the desktop pet (optional; not in this repo):** tap its butterfly clip to show usage; tap again to hide it. This keeps your selected layout. Use the **≡** button on any shape or the tray menu for product and layout controls.
 - **On every shape:** the visible **≡** button opens the same menu; drag that button to move the widget. Only this small button catches clicks. The usage readout stays click-through.
 - **All shapes:** Mini, Mini + dates, Dashboard, Bar, Pole, Tall panel and Square are click-through overlays. The usage stays visible while clicks go to the app underneath. Only the small **≡** menu button is interactive; drag it to move the current shape.
 - **Dashboard:** an optional expanded view. Session and weekly cards show usage and reset countdowns. Choose **Show full dashboard** or select **Dashboard** under **Shape (all click-through)**. Its body remains read-only and click-through.

@@ -106,4 +106,4 @@ Dashboard 只要读这个就够了，不用重写任何数据逻辑。
 - 主程序：`Desktop\ai\usage-monitor\widget.ps1`（+ `lib\*.ps1`）
 - 数据：`usage-json.js`、`lib\*.js`、`usage-guard.js`
 - Pet：`Desktop\ai\pet-usage\`、`Desktop\ai\desktop-pet\events.py`
-- 设定文件都在 `C:\Users\User\.claude\usage-*.json / usage-widget-*.txt`
+- 设定文件都在 `~\.claude\usage-*.json / usage-widget-*.txt`
