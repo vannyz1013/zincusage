@@ -45,6 +45,9 @@ Needs Windows, Node.js and [ccusage](https://github.com/ryoppippi/ccusage) (for 
 }
 ```
 
+- **Kept up to date by itself:** Codex's date and whether it renews come from ChatGPT, checked hourly (⟳ asks now).
+  Claude gives no date, only whether the plan is active: the date below is followed from there, so a renewal or a new
+  purchase moves it on.
 - **Exact end date (optional):** add `"until": "2026-12-24"` to a plan, copied from the provider's billing page.
   Without it, a cancelled plan's date rolls on to the next month by itself.
 

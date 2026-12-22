@@ -8,11 +8,15 @@ const { monthPercent } = require('./lib/month');
 const { readSpotify } = require('./lib/spotify');
 const { readHistory, record, annotate } = require('./lib/history');
 const { accountSince } = require('./lib/account');
+const { refreshPlans } = require('./lib/plans');
+const { seedFor } = require('./lib/billing');
 const { push } = require('./cloud/push');
 const { allGuardStatus, geminiUsage } = require('./usage-guard');
 
 async function collect(fresh = false) {
+  const plans = refreshPlans(seedFor, fresh);
   const usage = await readUsage();
+  await plans;
   usage.gemini = geminiUsage(); // agy (Antigravity CLI), refreshed at most every 15 s
   const history = readHistory();
   record(usage, history);

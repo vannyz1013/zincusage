@@ -6,3 +6,5 @@ cloud/dist/
 *.bak
 *.bak-*
 lib.bak-*/
+# Which Supabase project and page to use (copy config.example.json)
+cloud/config.json
