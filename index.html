@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Fyh5Uc4VPImKd6RdiM+jH1sJ/l+My0tVCwWl9vXRU94=' 'sha256-IANiCVYCmjOF+sBen18o1j9flZ80P9h7ajsak7CHV1I='; style-src 'unsafe-inline'; connect-src https://whaifxqzmagbavnnrnga.supabase.co; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Fyh5Uc4VPImKd6RdiM+jH1sJ/l+My0tVCwWl9vXRU94=' 'sha256-iIUyersJ+R+7How6alWFBZI1kpmDRXhgIJu8t5cPVr8='; style-src 'unsafe-inline'; connect-src https://whaifxqzmagbavnnrnga.supabase.co; form-action 'none'; base-uri 'none'">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#2e1f58">
@@ -253,7 +253,23 @@ function drawHero(d) {
   let say = 'You have plenty left.', more = next ? `Next reset: ${NAMES[next.k]} ${next.what.toLowerCase()}, in ${until(next.w.resetsAt)}.` : '';
   if (stopped) { say = `${NAMES[stopped]} is stopped at ${d.guard[stopped].pct}%.`; more = 'The usage guard stopped it. Its summary is below.'; }
   else if (soon) { say = `${NAMES[soon.k]} runs out about ${clock(soon.w.pace.fullAt)} at this rate.`; more = `Its ${soon.what.toLowerCase()} is at ${soon.w.pct}% and resets in ${until(soon.w.resetsAt)}.`; }
+  if (stopped || (soon && soon.w.resetsAt - now() > 900)) {
+    const other = roomiest(d, stopped || soon.k);
+    if (other) more += ` Use ${NAMES[other.k]} meanwhile: ${other.free}% left.`;
+  }
   $('say').textContent = say; $('more').textContent = more;
+}
+
+// Another AI to switch to: the one with the most left in its fullest limit. Not one that is stopped, about to run
+// out itself, out of date, or whose plan has ended.
+function roomiest(d, not) {
+  return Object.keys(NAMES).filter((k) => {
+    const wins = d[k] ? SLOTS.map(([s]) => d[k][s]).filter(Boolean) : [], plan = (d.month || {})[k];
+    return k !== not && wins.length && now() - d[k].asOf < 3600 && ((d.guard || {})[k] || {}).state !== 'blocking'
+      && !wins.some((w) => w.pace && w.pace.fullAt && w.pace.fullAt - now() < 86400)
+      && !(plan && plan.cancels && plan.planDate && new Date(`${plan.planDate}T23:59`) < new Date());
+  }).map((k) => ({ k, free: 100 - Math.max(...SLOTS.map(([s]) => (d[k][s] ? d[k][s].pct : 0))) }))
+    .filter((x) => x.free >= 20).sort((a, b) => b.free - a.free)[0];
 }
 
 function drawCards(d) {
