@@ -22,7 +22,9 @@ function Ghost-Mode { $false }
 
 function Apply-SeeThrough {
   $passThrough = Widget-PassThrough
-  $form.Opacity = if ($passThrough) { if ($script:seeThrough -eq 'soft') { $SEE_SOFT } else { 0.86 } } else { 1.0 }
+  $form.Opacity = if ($passThrough) { if ($script:seeThrough -eq 'soft') { $SEE_SOFT } else { 0.97 } } else { 1.0 }
+  # Title-bar strip: shown solid (it is painted in the tab bar's colour) or not at all (lib\titlebar.ps1).
+  if ((Get-Command Is-Titlebar -ErrorAction SilentlyContinue) -and (Is-Titlebar)) { $form.Opacity = if ($script:tbShown) { 0.99 } else { 0.0 } }
   # Empty puts the background back rather than leaving holes in it.
   $form.TransparencyKey = [Drawing.Color]::Empty
   $style = [Widget.Overlay]::GetWindowLong($form.Handle, -20)

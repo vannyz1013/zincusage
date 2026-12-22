@@ -38,7 +38,7 @@ $rgb = { param($r, $g, $b) [Drawing.Color]::FromArgb($r, $g, $b) }
 # Renews / Ends >= 5:1 - they are small and semibold, and sit on the panel, not on a bar.
 $palettes = @{
   light = @{
-    bg = & $rgb 234 245 255; track = & $rgb 255 255 255; accent = & $rgb 110 175 235
+    bg = & $rgb 234 245 255; track = & $rgb 208 225 243; accent = & $rgb 110 175 235
     warn = & $rgb 235 135 50; danger = & $rgb 210 30 60
     ink = & $rgb 30 70 115; muted = & $rgb 100 135 170; labelInk = & $rgb 55 90 130
     wing = & $rgb 160 210 250; wing2 = & $rgb 70 145 215

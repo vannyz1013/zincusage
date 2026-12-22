@@ -7,10 +7,11 @@
 
 function Has-Product($d, $key) { $null -ne $d.$key -or $null -ne $d.month.$key }
 
+# Gemini (agy, from usage-guard.js) is only in 'both', which the menus call all plans.
 # @(@(name, usage, month), ...) for the chosen mode (both / claude / codex), leaving out products this PC
 # doesn't have. If the chosen one isn't there but the other is, the other is shown rather than nothing.
 function Get-Sections($d, $mode) {
-  $all = @(@('Claude', 'claude'), @('Codex', 'codex'))
+  $all = @(@('Claude', 'claude'), @('Codex', 'codex'), @('Gemini', 'gemini'))
   $wanted = @($all | Where-Object { $mode -eq 'both' -or $mode -eq $_[1] })
   if ($d) {
     $wanted = @($wanted | Where-Object { Has-Product $d $_[1] })

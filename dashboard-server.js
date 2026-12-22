@@ -1,0 +1,84 @@
+// The ZincUsage dashboard: serves dashboard.html on 127.0.0.1 only and opens it as an app window in Chrome.
+// Started from the tray icon. If it is already running, just opens another window. Stops 5 minutes after the
+// page was last open. Read-only: GET requests, no settings, and the usage APIs keep lib/live.js's own limits.
+//   node dashboard-server.js [--no-open]
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+const { collect } = require('./usage-json');
+const { readHistory } = require('./lib/history');
+
+const PORT = 5199;
+const URL_ = `http://127.0.0.1:${PORT}/`;
+const HOSTS = [`127.0.0.1:${PORT}`, `localhost:${PORT}`]; // anything else is another site pointing its name here
+const STOPS = path.join(os.homedir(), '.claude', 'usage-stops');
+const IDLE_MS = 5 * 60000;
+const CHECK_MS = 30000;
+const REUSE_MS = 5000;
+
+function openPage() {
+  if (process.argv.includes('--no-open')) return;
+  const chrome = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA]
+    .map((d) => path.join(d || '', 'Google', 'Chrome', 'Application', 'chrome.exe')).find((f) => fs.existsSync(f));
+  const [cmd, args] = chrome ? [chrome, [`--app=${URL_}`, '--window-size=1080,900']] : ['explorer.exe', [URL_]];
+  spawn(cmd, args, { detached: true, stdio: 'ignore' }).unref();
+}
+
+let last = { at: 0, promise: null };
+function usage() {
+  if (!last.promise || Date.now() - last.at > REUSE_MS) last = { at: Date.now(), promise: collect() };
+  return last.promise;
+}
+
+const stopNames = () => { try { return fs.readdirSync(STOPS).filter((f) => f.endsWith('.md')).sort().reverse(); } catch { return []; } };
+
+const API = {
+  '/api/ping': () => 'zincusage',
+  '/api/usage': usage,
+  '/api/history': () => readHistory(Date.now() / 1000 - 7 * 86400),
+  '/api/stops': stopNames,
+  // Only a name from the list, so no path can be asked for.
+  '/api/stop': (q) => (stopNames().includes(q.get('name')) ? fs.readFileSync(path.join(STOPS, q.get('name')), 'utf8') : undefined),
+};
+
+let seen = Date.now();
+const server = http.createServer(async (req, res) => {
+  const send = (code, type, body) => {
+    res.writeHead(code, {
+      'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
+    });
+    res.end(body);
+  };
+  if (req.method !== 'GET' || !HOSTS.includes(req.headers.host)) return send(403, 'text/plain', 'Forbidden');
+  seen = Date.now();
+  const url = new URL(req.url, URL_);
+  try {
+    if (url.pathname === '/') return send(200, 'text/html', fs.readFileSync(path.join(__dirname, 'dashboard.html')));
+    const body = Object.hasOwn(API, url.pathname) ? await API[url.pathname](url.searchParams) : undefined;
+    if (body === undefined) return send(404, 'text/plain', 'Not found');
+    return send(200, 'application/json', JSON.stringify(body));
+  } catch (e) {
+    last.promise = null;
+    return send(500, 'text/plain', String(e.message));
+  }
+});
+
+server.on('error', async (e) => {
+  if (e.code !== 'EADDRINUSE') throw e;
+  const answer = await fetch(`${URL_}api/ping`).then((r) => r.json()).catch(() => null);
+  if (answer === 'zincusage') openPage();
+  else { console.error(`Port ${PORT} is used by another program.`); process.exitCode = 1; }
+});
+server.listen(PORT, '127.0.0.1', () => {
+  openPage();
+  let tick = Date.now();
+  setInterval(() => {
+    const now = Date.now();
+    if (now - tick > CHECK_MS * 3) seen = now; // the PC slept: give the page time to come back
+    tick = now;
+    if (now - seen > IDLE_MS) process.exit(0);
+  }, CHECK_MS);
+});

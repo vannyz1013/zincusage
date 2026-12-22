@@ -3,6 +3,7 @@
 const { saveClaudeLimits } = require('./lib/claude');
 const { readUsage } = require('./lib/usage');
 const { formatUsage } = require('./lib/format');
+const { geminiUsage } = require('./usage-guard');
 
 let input = '';
 process.stdin.on('data', (d) => (input += d));
@@ -13,5 +14,8 @@ process.stdin.on('end', async () => {
   saveClaudeLimits(data.rate_limits);
   const { claude, codex } = await readUsage(true);
   const model = data.model && data.model.display_name ? `[${data.model.display_name}] ` : '';
-  process.stdout.write(`${model}${formatUsage('Claude', claude)}  |  ${formatUsage('Codex', codex)}`);
+  // Gemini (agy) from the cache the widget and the usage guard keep fresh. It has only a weekly window.
+  const gemini = geminiUsage(true);
+  const gem = gemini ? `  |  ${formatUsage('Gemini', gemini, undefined, gemini.fiveHour ? undefined : ['weekly'])}` : '';
+  process.stdout.write(`${model}${formatUsage('Claude', claude)}  |  ${formatUsage('Codex', codex)}${gem}`);
 });

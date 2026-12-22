@@ -2,7 +2,7 @@
 # A child control would inherit the readout's mouse transparency, so use an owned form.
 function Sync-MiniHandle {
   if (-not $script:miniHandle -or $script:miniHandle.IsDisposed) { return }
-  if (-not $form.Visible) { $script:miniHandle.Hide(); return }
+  if (-not $form.Visible -or $script:layout -eq 'titlebar') { $script:miniHandle.Hide(); return }   # titlebar: menu is on the tray icon
   $script:miniHandle.Location = New-Object Drawing.Point(($form.Left + 3), ($form.Top + 3))
   $script:miniHandle.BackColor = $chip
   $script:miniHandleButton.BackColor = $chip
@@ -23,7 +23,7 @@ function Initialize-MiniHandle {
   $script:miniHandleButton = New-Object Windows.Forms.Button
   $script:miniHandleButton.Text = '≡'
   $script:miniHandleButton.Font = New-Object Drawing.Font('Segoe UI', 14)
-  $script:miniHandleButton.AccessibleName = 'Usage menu: change plans and layout. Drag to move.'
+  $script:miniHandleButton.AccessibleName = 'ZincUsage menu: change plans and layout. Drag to move.'
   $script:miniHandleButton.Dock = 'Fill'
   $script:miniHandleButton.FlatStyle = 'Flat'
   $script:miniHandleButton.FlatAppearance.BorderSize = 0

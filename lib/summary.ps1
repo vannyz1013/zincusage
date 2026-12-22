@@ -1,4 +1,4 @@
-# A compact card layout with the Mini usage bars plus reset and plan dates.
+﻿# A compact card layout with the Mini usage bars plus reset and plan dates.
 # Mini remains the smallest readout; this separate shape adds dates without turning the overlay into the full dashboard.
 
 function Summary-ResetDate($win) {
@@ -17,6 +17,7 @@ function Summary-Box($g, $color, $x, $y, $w, $h, $radius = 9) {
 }
 
 function Summary-Bar($g, $x, $y, $label, $win, $weekly, $stale, $barW = 72) {
+  if ($win.span) { $label = $win.span }   # its real length, e.g. Codex's 30d
   $g.DrawString($label, $fSmall, (Brush $labelInk), $x, $y)
   $barX = $x + 22
   $barY = $y + 4
@@ -32,6 +33,7 @@ function Summary-Bar($g, $x, $y, $label, $win, $weekly, $stale, $barW = 72) {
 }
 
 function Summary-ResetRow($g, $x, $y, $label, $win) {
+  if ($win.span) { $label = $win.span }   # its real length, e.g. Codex's 30d
   $g.DrawString($label, $fSmall, (Brush $labelInk), $x, $y)
   $g.DrawString((Summary-ResetDate $win), $fSmall, (Brush $ink), ($x + 24), $y)
 }

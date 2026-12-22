@@ -12,6 +12,7 @@ function Month-Info($m) {
   $now = Get-Date
   @{
     start = $start; end = $end
+    plan = if ($m.planDate) { [DateTime]::ParseExact($m.planDate, 'yyyy-MM-dd', $inv) } else { $end }   # the date to show
     elapsed = [Math]::Min(1, [Math]::Max(0, ($now - $start).TotalDays / ($end - $start).TotalDays))
     daysLeft = [Math]::Max(0, [int][Math]::Ceiling(($end - $now).TotalDays))
   }
@@ -19,7 +20,7 @@ function Month-Info($m) {
 
 # When the billing month ends (the next pay day): "Renews 5 Oct", or "Ends 5 Oct" in red if the plan is set to
 # cancel (billing.json "cancels"). Plan-Label / Plan-Color are in lib\plan-status.ps1.
-function Month-Reset($m, $info) { Plan-Label $m.cancels $info.end }
+function Month-Reset($m, $info) { Plan-Label $m.cancels $info.plan }
 function Month-ResetColor($m) { Plan-Color $m.cancels }
 
 function Month-Text($m) {
@@ -37,8 +38,8 @@ function Draw-Month($g, $x, $y, $m) {
   $g.DrawString('mo', $fSmall, (Brush $labelInk), $x, (TextY $g $fSmall $y))
   $x += (Label-Slot $g)
   $barY = [int]($y + $script:rowH / 2) - 3
-  $g.FillRectangle((Brush $track), $x, $barY, 40, 6)
-  if ($null -ne $m.pct) { $g.FillRectangle((Brush (Level-Color $m.pct)), $x, $barY, [int](40 * [Math]::Min(100, $m.pct) / 100), 6) }
+  Fill-Pill $g $track $x $barY 40 6
+  if ($null -ne $m.pct) { Fill-Pill $g (Level-Color $m.pct) $x $barY ([int](40 * [Math]::Min(100, $m.pct) / 100)) 6 }
   $x += 42
   $g.DrawString((Month-Text $m), $fText, (Brush (Month-Color $m)), $x, (TextY $g $fText $y))
   $x += (TextW $g '100%?' $fText)
@@ -64,5 +65,5 @@ function Month-TooltipLine($m) {
   $mi = Month-Info $m
   if (-not $mi) { return $null }
   $inv = [Globalization.CultureInfo]::InvariantCulture
-  "  Month ~$($m.pct)% used (estimate), $($mi.start.ToString('d MMM', $inv)) → $($mi.end.ToString('d MMM', $inv)), $($mi.daysLeft) days left, $(Short-Num $m.total) tokens" + ' — ' + (Plan-Label $m.cancels $mi.end)
+  "  Month ~$($m.pct)% used (estimate), $($mi.start.ToString('d MMM', $inv)) → $($mi.end.ToString('d MMM', $inv)), $($mi.daysLeft) days left, $(Short-Num $m.total) tokens" + ' — ' + (Plan-Label $m.cancels $mi.plan)
 }

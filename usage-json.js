@@ -1,24 +1,43 @@
 #!/usr/bin/env node
-// Prints both usages as JSON; the desktop widget polls this.
+// Prints both usages as JSON; the desktop widget polls this. The dashboard (dashboard-server.js) uses collect().
 // `node usage-json.js fresh` also skips the token cache (lib/token-cache.js): that is the ⟳ button.
 // Every usage carries asOf (unix s): the widget greys out anything too old.
 const { readUsage } = require('./lib/usage');
 const { readTokens } = require('./lib/tokens');
 const { monthPercent } = require('./lib/month');
 const { readSpotify } = require('./lib/spotify');
+const { readHistory, record, annotate } = require('./lib/history');
+const { accountSince } = require('./lib/account');
+const { push } = require('./cloud/push');
+const { allGuardStatus, geminiUsage } = require('./usage-guard');
 
-(async () => {
+async function collect(fresh = false) {
   const usage = await readUsage();
-  const { today = {}, month = {}, days = {} } = readTokens(new Date(), process.argv.includes('fresh')) || {};
+  usage.gemini = geminiUsage(); // agy (Antigravity CLI), refreshed at most every 15 s
+  const history = readHistory();
+  record(usage, history);
+  annotate(usage, history);
+  const { today = {}, month = {}, days = {} } = readTokens(new Date(), fresh) || {};
   const withPct = (agent) => {
     const m = month[agent];
     if (!m) return null;
     return { ...m, pct: monthPercent(agent, m, days[agent] || {}, (usage[agent] || {}).weekly) };
   };
-  process.stdout.write(JSON.stringify({
+  return {
     ...usage,
+    accounts: { claude: accountSince('claude'), codex: accountSince('codex') }, // when it last changed, 0 = never
     tokens: { claude: today.claude || null, codex: today.codex || null },
     month: { claude: withPct('claude'), codex: withPct('codex') },
     spotify: readSpotify(),
-  }));
-})();
+    guard: await allGuardStatus(usage),
+  };
+}
+
+module.exports = { collect };
+
+if (require.main === module) {
+  collect(process.argv.includes('fresh')).then(async (data) => {
+    process.stdout.write(JSON.stringify(data));
+    await push(data, readHistory()); // the phone page, if this PC is connected (cloud/)
+  });
+}

@@ -1,2 +1,8 @@
 # Your own pay days (copy billing.example.json); kept off the public repo
 billing.json
+# Built from dashboard.html (cloud/build.js); published on the gh-pages branch
+cloud/dist/
+# Old copies kept on this PC
+*.bak
+*.bak-*
+lib.bak-*/

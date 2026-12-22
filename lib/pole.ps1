@@ -58,6 +58,7 @@ function Draw-PoleBar($g, $y, $w, $pct, $color) {
 
 # One 5h or 7d row; returns the y after it.
 function Draw-PoleRow($g, $y, $w, $label, $win, $stale) {
+  if ($win.span) { $label = $win.span }   # its real length, e.g. Codex's 30d
   Draw-Centered $g $label $fSmall $labelInk 0 $y $w $poleLabelH
   $y += $poleLabelH
   $fill = if ($stale) { $muted } else { Level-Color ([int]$win.pct) }

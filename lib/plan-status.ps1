@@ -10,7 +10,7 @@ $fPlan = New-Object Drawing.Font('Segoe UI Semibold', 8.5)
 # "Renews 10 Oct" / "Ends 5 Oct" for a pay date (DateTime).
 function Plan-Label($cancels, $date) {
   $when = $date.ToString('d MMM', [Globalization.CultureInfo]::InvariantCulture)
-  if ($cancels) { return "Ends $when" }
+  if ($cancels) { return $(if ($date.Date -lt (Get-Date).Date) { "Ended $when" } else { "Ends $when" }) }
   return "Renews $when"
 }
 

@@ -23,13 +23,19 @@ function Rounded-Path($w, $h, $r) {
 function Apply-Corners {
   $w = $form.ClientSize.Width; $h = $form.ClientSize.Height
   if ($w -lt 2 * $CORNER -or $h -lt 2 * $CORNER) { return }
-  if ($script:shapedAt -eq "$w x $h") { return }
+  # The title-bar strip is part of the tab bar: square, no outline (its rounded edge showed as a pale line).
+  $tb = (Get-Command Is-Titlebar -ErrorAction SilentlyContinue) -and (Is-Titlebar) -and $script:tbMode -eq 'term'
+  if ($script:shapedAt -eq "$w x $h $tb") { return }
+  if ($tb) {
+    $old = $form.Region; $form.Region = $null; if ($old) { $old.Dispose() }
+    $script:shapedAt = "$w x $h $tb"; return
+  }
   $path = Rounded-Path $w $h $CORNER
   $old = $form.Region
   $form.Region = New-Object Drawing.Region $path
   if ($old) { $old.Dispose() }
   $path.Dispose()
-  $script:shapedAt = "$w x $h"
+  $script:shapedAt = "$w x $h $tb"
 }
 
 # The edge, drawn last so nothing sits on top of it.

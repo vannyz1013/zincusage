@@ -1,4 +1,6 @@
-# Usage monitor
+# ZincUsage
+
+(The folder is still called usage-monitor: hooks, the status line and pet-usage point at this path.)
 
 A small always-on-top Windows widget for your AI plan limits, and when your subscriptions renew.
 
@@ -41,6 +43,15 @@ Needs Windows, Node.js and [ccusage](https://github.com/ryoppippi/ccusage) (for 
 }
 ```
 
+- **Exact end date (optional):** add `"until": "2026-12-24"` to a plan, copied from the provider's billing page.
+  Without it, a cancelled plan's date rolls on to the next month by itself.
+
+## Dashboard page
+Left-click the tray icon (or tray menu → **Open dashboard**). It opens in its own Chrome window: limits with a
+forecast, the last 7 days, plan dates, and the summaries the usage guard made an AI write.
+- It is served on `127.0.0.1:5199` only, read-only, and its server stops 5 minutes after the page is closed.
+- The 7-day lines come from `~/.claude/usage-history.jsonl`: one line every 5 minutes while the widget runs, kept 60 days.
+
 ## Controls
 - **Command Center:** click **Usage settings** (or type `usage-settings`) to choose plans, layout, theme and background. Click **Apply** to save.
 - **From your pet:** tap its butterfly clip to show usage; tap again to hide it. This keeps your selected layout. Use the **≡** button on any shape or the tray menu for product and layout controls.
@@ -57,6 +68,12 @@ Needs Windows, Node.js and [ccusage](https://github.com/ryoppippi/ccusage) (for 
 - **Too wide?** right-click → Look → Compact bar leaves the `mo` row off the one-line bar (about 1170 px → 790 px).
   The other shapes keep it.
 - **First run:** the very first time it starts on a PC it shows a short note about these controls, once.
+- **Always on:** a notification when a limit you nearly used up is back (also after an early reset), and 3 days
+  before a plan ends or renews.
+- **Title bar strip:** tray menu → **Strip in the terminal title bar** turns it on or off. Off leaves the tray icon and dashboard.
+- **Forecast:** the title bar strip adds `full ~Fri 2:00 PM` only when a limit will run out before it resets. It follows mostly the last
+  45 minutes (the last day for long limits). The dashboard then also names the AI with the most left.
+- **Phone page:** the same dashboard online, behind a sign-in. See `cloud/README.md`.
 - **Warnings:** a tray notification the first time each limit passes 80%, and again at 95%. Right-click →
   Warn me near the limit turns it off.
 - **Background:** choose Solid or Faded. Every shape is click-through by default, except its small menu button. The usage remains readable while the app underneath stays clickable.
@@ -93,6 +110,10 @@ hold - no extra account, no API key, no paid service. The widget never refreshes
 | `widget.ps1` | The window, layouts, mouse and polling |
 | `usage-json.js` | Collects everything below into one JSON for the widget |
 | `lib/usage.js`, `lib/live.js`, `lib/claude.js`, `lib/codex.js`, `lib/window.js` | 5h / 7d limits (live API, with local fallbacks) |
+| `lib/history.js` | Usage history, early resets, and the "at this rate" forecast |
+| `dashboard-server.js`, `dashboard.html` | The dashboard page |
+| `lib/account.js` | Notices a Claude/Codex account switch, so the old account's numbers are dropped |
+| `test/` | `node --test test/<name>.test.js`: resets and accounts, guard limits, history and forecast |
 | `lib/tokens.js` | Token counts from ccusage |
 | `lib/billing.js` | Reads `billing.json` |
 | `lib/month.js`, `lib/month.ps1` | Billing month and its % estimate; drawing the mo row |

@@ -5,7 +5,7 @@ function Show-UsageSettings {
   }
   $script:usageSettings = New-Object Windows.Forms.Form
   $panel = $script:usageSettings
-  $panel.Text = 'AI usage settings'
+  $panel.Text = 'ZincUsage settings'
   $panel.StartPosition = 'CenterScreen'
   $panel.FormBorderStyle = 'FixedDialog'
   $panel.MaximizeBox = $false; $panel.MinimizeBox = $false
@@ -15,7 +15,7 @@ function Show-UsageSettings {
   $script:usageChoices = @{}
   $rows = @(
     @('Plans', @('both','claude','codex'), @('Claude and Codex','Claude only','Codex only'), $script:mode),
-    @('Layout', @('mini','summary','dashboard','horizontal','pole','vertical','square'), @('Mini','Mini + dates','Dashboard','Bar','Pole','Tall panel','Square gauges'), $script:layout),
+    @('Layout', @('titlebar','mini','summary','dashboard','horizontal','pole','vertical','square'), @('Terminal title bar','Mini','Mini + dates','Dashboard','Bar','Pole','Tall panel','Square gauges'), $script:layout),
     @('Theme', @('auto','light','dark'), @('Follow Windows','Light','Dark'), $script:theme),
     @('Background', @('solid','soft'), @('Solid','Faded'), $script:seeThrough)
   )

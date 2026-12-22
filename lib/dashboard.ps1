@@ -51,6 +51,7 @@ function Draw-Dashboard($g, $sections) {
       $rowY = $y + 44
       foreach ($row in @(@('Session · 5 hours', $usage.fiveHour), @('Weekly · 7 days', $usage.weekly))) {
         $win = $row[1]
+        if ($win.span) { $row[0] = ($win.span -replace 'd$', ' days' -replace 'h$', ' hours') }
         $hasValue = $null -ne $win -and $null -ne $win.pct
         $value = if ($hasValue) { "$($win.pct)% used" } else { 'Unavailable' }
         $color = if ($stale -or -not $hasValue) { $labelInk } else { Level-Color $win.pct }

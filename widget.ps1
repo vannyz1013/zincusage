@@ -1,7 +1,7 @@
 ﻿# Always-on-top usage dashboard and compact layouts for Claude + Codex.
 # Open Details for reset times and today's tokens. Drag to move. ⟳ refresh, ✕ puts it away (the desktop pet
 # wears the butterfly as a hair clip; tapping that, or the tray icon, brings it back). Right-click → Exit closes it.
-# Polls usage-json.js in the background every 60 s so the UI never freezes.
+# Polls usage-json.js in the background every 10 s so the UI never freezes.
 param([switch]$Settings)
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $settingsSignal = New-Object Threading.EventWaitHandle($false, 'AutoReset', 'Local\AIUsageWidgetSettings')
@@ -22,7 +22,7 @@ $modeFile = Join-Path $env:USERPROFILE '.claude\usage-widget-mode.txt'
 $layoutFile = Join-Path $env:USERPROFILE '.claude\usage-widget-layout.txt'
 
 # The shape is selected from the ≡ menu or Usage settings and remembered.
-$layouts = 'mini', 'summary', 'dashboard', 'horizontal', 'pole', 'vertical', 'square'
+$layouts = 'titlebar', 'mini', 'summary', 'dashboard', 'horizontal', 'pole', 'vertical', 'square'
 $script:layout = 'mini'
 if (Test-Path $layoutFile) {
   $saved = (Get-Content $layoutFile -Raw).Trim()
@@ -143,20 +143,43 @@ function Short-Reset($resetsAt, $weekly) {
 # $stale: numbers are last-known from local logs, not live — drawn grey with a "?" so they can't pass for live.
 # $showReset is off for the one-line bar: the reset clocks are what made it span the whole screen. They are still
 # in right-click -> Details, and in the pole, vertical and square layouts.
-function Draw-Window($g, $x, $y, $label, $win, $weekly, $stale, $showReset = $true) {
-  $g.DrawString($label, $fSmall, (Brush $labelInk), $x, (TextY $g $fSmall $y))
+# A bar with round ends (a pill). Widths under its height are drawn as a dot, so 1-3% still shows.
+function Fill-Pill($g, $color, $x, $y, $w, $h) {
+  if ($w -le 0) { return }
+  $w = [Math]::Max($w, $h)
+  $p = New-Object Drawing.Drawing2D.GraphicsPath
+  $p.AddArc($x, $y, $h, $h, 90, 180)
+  $p.AddArc(($x + $w - $h), $y, $h, $h, 270, 180)
+  $p.CloseFigure()
+  $g.FillPath((Brush $color), $p)
+  $p.Dispose()
+}
+
+# $showUntil: a short "2h10m" countdown after the % (mini layout, which has no room for clock times).
+function Draw-Window($g, $x, $y, $label, $win, $weekly, $stale, $showReset = $true, $showUntil = $false) {
+  # A product without this window (Codex's 7d on some plans, Gemini's 5h) gets a faint label and dash, no bar.
+  $labelColor = if ($win) { $labelInk } else { $muted }
+  if ($win.span -match 'd$') { $weekly = $true }
+  if ($win.span) { $label = $win.span }   # e.g. Codex Go's 30-day window sits in the 7d slot as "30d"
+  $g.DrawString($label, $fSmall, (Brush $labelColor), $x, (TextY $g $fSmall $y))
   $x += (Label-Slot $g)
   $barY = [int]($y + $script:rowH / 2) - 3
-  $g.FillRectangle((Brush $track), $x, $barY, 40, 6)
   if ($win) {
-    $fill = if ($stale) { $muted } else { Level-Color $win.pct }
-    $g.FillRectangle((Brush $fill), $x, $barY, [int](40 * [Math]::Min(100, $win.pct) / 100), 6)
+    Fill-Pill $g $track $x $barY 40 6
+    $fill = if ($stale) { $muted } else { Window-Color $win $weekly }
+    Fill-Pill $g $fill $x $barY ([int](40 * [Math]::Min(100, $win.pct) / 100)) 6
+    if (-not $stale) { Draw-PaceTick $g $x $barY 40 $win $weekly }
     $txt = "$($win.pct)%" + $(if ($stale) { '?' })
-  } else { $txt = '—' }
+  } else { $txt = '' ; Draw-Centered $g '—' $fSmall $muted $x $y 40 $script:rowH }
   $x += 42
-  $pctColor = if ($stale) { $muted } elseif ([int]$win.pct -ge 70) { Level-Color ([int]$win.pct) } else { $ink }
+  $pctColor = if ($stale) { $muted } else { Number-Color $win }
   $g.DrawString($txt, $fText, (Brush $pctColor), $x, (TextY $g $fText $y))
   $x += (TextW $g '100%?' $fText)
+  if ($showUntil) {
+    # Fixed slot ("6d 23h" is the widest) so the columns don't move as it counts down.
+    if ($win.resetsAt) { $g.DrawString((Short-Until $win.resetsAt), $fSmall, (Brush $muted), ($x - 2), (TextY $g $fSmall $y)) }
+    $x += (TextW $g '30d 23h' $fSmall)
+  }
   if (-not $showReset) { return $x + 10 }
   # Fixed slot sized for the widest label, so the bar doesn't jiggle as the countdown changes.
   $widest = if ($weekly) { '↻Wed 12:59PM' } else { '↻12:59PM' }
@@ -194,6 +217,12 @@ function Draw-Window($g, $x, $y, $label, $win, $weekly, $stale, $showReset = $tr
 . (Join-Path $PSScriptRoot 'lib\summary.ps1')
 . (Join-Path $PSScriptRoot 'lib\mini-controls.ps1')
 . (Join-Path $PSScriptRoot 'lib\settings.ps1')
+# The usage guard's shield after each product name, and its lines in Details: Draw-GuardMark, Guard-TooltipLines.
+. (Join-Path $PSScriptRoot 'lib\guard.ps1')
+# Pace tick on bars, pace-aware colours, the headline sentence, short countdowns: Window-Color, Glance-Headline...
+. (Join-Path $PSScriptRoot 'lib\glance.ps1')
+# The strip in Windows Terminal's tab bar: Draw-Titlebar, Titlebar-Follow.
+. (Join-Path $PSScriptRoot 'lib\titlebar.ps1')
 
 $centre = New-Object Drawing.StringFormat
 $centre.Alignment = 'Center'
@@ -229,6 +258,7 @@ function Is-Stale($usage) {
 function Draw-Section($g, $x, $name, $usage, $month) {
   $g.DrawString($name, $fName, (Brush $ink), $x, (TextY $g $fName))
   $x += (TextW $g $name $fName) + 4
+  $x = Draw-GuardMark $g $x 0 $name
   $stale = Is-Stale $usage
   $x = Draw-Window $g $x 0 '5h' $usage.fiveHour $false $stale $false
   $x = Draw-Window $g $x 0 '7d' $usage.weekly $true $stale $false
@@ -265,17 +295,30 @@ $form.Add_Paint({
   $wantH = $script:barH
 
   foreach ($control in $script:dashboardControls) { $control.Visible = $false }
-  if ($script:layout -eq 'mini') {
+  if ($script:layout -eq 'titlebar' -and $script:tbMode -eq 'taskbar') {
+    $wantW, $wantH = Draw-TaskbarCorner $g $sections
+    $bx = $wantW
+  } elseif ($script:layout -eq 'titlebar') {
+    $wantW = Draw-Titlebar $g $sections
+    $wantH = $TB_H
+    $bx = $wantW
+  } elseif ($script:layout -eq 'mini') {
     $y = $rh; $maxX = 260
-    $heading = 'Usage: % used | click-through'
-    $g.DrawString($heading, $fSmall, (Brush $labelInk), 34, (TextY $g $fSmall))
+    # One name column for every row (name + guard shield), so the 5h and 7d columns line up.
+    $nameCol = 72
+    foreach ($section in $sections) { $nameCol = [Math]::Max($nameCol, 10 + (TextW $g $section[0] $fName) + 2 + 13 + 6) }
+    # Headline: the one thing worth knowing now (stopped / going fast / all good + next reset).
+    $headline, $headColor = Glance-Headline $d
+    $g.DrawString($headline, $fSmall, (Brush $headColor), 36, (TextY $g $fSmall))
+    $maxX = [Math]::Max($maxX, 36 + (TextW $g $headline $fSmall) + 12)
     foreach ($section in $sections) {
       $name, $usage, $month = $section
       $g.DrawString($name, $fName, (Brush $ink), 10, (TextY $g $fName $y))
-      $x = 72
+      [void](Draw-GuardMark $g (10 + (TextW $g $name $fName) + 2) $y $name)
+      $x = $nameCol
       $stale = Is-Stale $usage
-      $x = Draw-Window $g $x $y '5h' $usage.fiveHour $false $stale $false
-      $x = Draw-Window $g $x $y '7d' $usage.weekly $true $stale $false
+      $x = Draw-Window $g $x $y '5h' $usage.fiveHour $false $stale $false $true
+      $x = Draw-Window $g $x $y '7d' $usage.weekly $true $stale $false $true
       $maxX = [Math]::Max($maxX, $x)
       $y += $rh
     }
@@ -337,7 +380,8 @@ $form.Add_Paint({
     for ($i = 0; $i -lt $sections.Count; $i++) {
       $name, $usage, $month = $sections[$i]
       if ($i) { $g.FillRectangle((Brush $accent), 10, ($y + 2), ($form.ClientSize.Width - 20), 1); $y += 5 }
-      $g.DrawString($name, $fName, (Brush $ink), 10, (TextY $g $fName $y 22)); $y += 22
+      $g.DrawString($name, $fName, (Brush $ink), 10, (TextY $g $fName $y 22))
+      [void](Draw-GuardMark $g (10 + (TextW $g $name $fName) + 3) $y $name 22); $y += 22
       $stale = Is-Stale $usage
       $maxX = [Math]::Max($maxX, (Draw-Window $g 12 $y '5h' $usage.fiveHour $false $stale)); $y += $rh
       $maxX = [Math]::Max($maxX, (Draw-Window $g 12 $y '7d' $usage.weekly $true $stale)); $y += $rh
@@ -396,13 +440,14 @@ $form.Add_Paint({
     if ($bottom) { try { "$($form.Left),$($form.Top)" | Set-Content $posFile } catch {} }
   }
   Apply-Corners
-  Draw-Edge $g
+  if (-not (Is-Titlebar) -or $script:tbMode -eq 'taskbar') { Draw-Edge $g }
   $script:anchorBottom = $null
   $script:W = $form.ClientSize.Width
   Sync-MiniHandle
 })
 
 function Keep-OnScreen($right) {
+  if (Is-Titlebar) { return }   # lib\titlebar.ps1 places it (the taskbar corner is outside the working area)
   $area = [Windows.Forms.Screen]::FromControl($form).WorkingArea
   $left = [Math]::Min($right, $area.Right) - $form.Width
   $top = [Math]::Min([Math]::Max($form.Top, $area.Top), $area.Bottom - $form.Height)
@@ -415,6 +460,7 @@ function Pin-OnTop { [void][Widget.Z]::SetWindowPos($form.Handle, [IntPtr](-1), 
 
 # Not on any screen at all (monitor unplugged, resolution changed): put it back bottom-right.
 function Ensure-OnScreen {
+  if (Is-Titlebar) { return }
   $r = $form.Bounds
   if (@([Windows.Forms.Screen]::AllScreens | Where-Object { $_.WorkingArea.IntersectsWith($r) }).Count) { return }
   $area = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
@@ -429,6 +475,9 @@ function Show-Widget {
   Ensure-OnScreen
   Pin-OnTop
   $form.Invalidate()
+  # Title-bar layout: the strip only appears inside the terminal, so "show it" (tray click, the pet's butterfly,
+  # launching again) would look like nothing happened. Open the readable details window instead.
+  if (Is-Titlebar) { Open-DashboardPage }
 }
 
 # ✕ puts it away completely. It used to shrink to a butterfly, but the butterfly now belongs to the desktop
@@ -439,12 +488,28 @@ function Hide-Widget {
   [void]$visibleFlag.Reset()
 }
 
+# The clickable dashboard (dashboard-server.js): opens in its own Chrome window, and its server stops by itself.
+function Open-DashboardPage {
+  $psi = New-Object Diagnostics.ProcessStartInfo 'node', "`"$(Join-Path $PSScriptRoot 'dashboard-server.js')`""
+  $psi.UseShellExecute = $false
+  $psi.CreateNoWindow = $true
+  try { [void][Diagnostics.Process]::Start($psi) } catch { Show-Details }
+}
+
+# The phone page (cloud\): connects this PC the first time, then just opens it.
+function Open-PhonePage {
+  $psi = New-Object Diagnostics.ProcessStartInfo 'node', "`"$(Join-Path $PSScriptRoot 'cloud\connect.js')`""
+  $psi.UseShellExecute = $false
+  $psi.CreateNoWindow = $true
+  try { [void][Diagnostics.Process]::Start($psi) } catch {}
+}
+
 # A scrollable, selectable details window opened from the dashboard or menu.
 function Show-Details {
   if ($script:data) { Update-Tooltip }
   if (-not $script:detailsForm -or $script:detailsForm.IsDisposed) {
     $script:detailsForm = New-Object Windows.Forms.Form
-    $script:detailsForm.Text = 'Usage details'
+    $script:detailsForm.Text = 'ZincUsage - details'
     $script:detailsForm.Size = New-Object Drawing.Size(620, 480)
     $script:detailsForm.StartPosition = 'CenterScreen'
     $script:detailsText = New-Object Windows.Forms.TextBox
@@ -460,6 +525,17 @@ function Show-Details {
   $script:detailsForm.Show(); $script:detailsForm.Activate()
 }
 
+# NotifyIcon.Text refuses more than 63 characters, but Windows itself takes 127: set the field behind it.
+function Set-TrayText($text) {
+  $text = $text.Substring(0, [Math]::Min(127, $text.Length))
+  try {
+    $flags = [Reflection.BindingFlags]'NonPublic, Instance'
+    $type = [Windows.Forms.NotifyIcon]
+    $type.GetField('text', $flags).SetValue($tray, $text)
+    [void]$type.GetMethod('UpdateIcon', $flags).Invoke($tray, @($true))
+  } catch { $tray.Text = $text.Substring(0, [Math]::Min(63, $text.Length)) }
+}
+
 function Update-Tooltip {
   $d = $script:data
   $lines = @()
@@ -470,18 +546,20 @@ function Update-Tooltip {
     $head = $name + $(if ($u.plan) { " ($($u.plan))" }) + $(if ($u.asOf) { ' — as of ' + [DateTimeOffset]::FromUnixTimeSeconds([long]$u.asOf).LocalDateTime.ToString('ddd h:mm tt', [Globalization.CultureInfo]::InvariantCulture) }) + $(if (Is-Stale $u) { ' — OUT OF DATE (rate-limited, token expired, or offline; retries automatically)' })
     $lines += $head
     if ($u.fiveHour) {
-      $lines += "  Session $($u.fiveHour.pct)% used, $(Reset-Text $u.fiveHour.resetsAt $false)"
-      $pace = Pace-Line $u.fiveHour 'fiveHour'; if ($pace) { $lines += $pace }
+      $lines += "  $(if ($u.fiveHour.span) { $u.fiveHour.span } else { 'Session' }) $($u.fiveHour.pct)% used, $(Reset-Text $u.fiveHour.resetsAt $false)"
+      $pace = Pace-Line $u.fiveHour; if ($pace) { $lines += $pace }
     }
     if ($u.weekly) {
-      $lines += "  Weekly  $($u.weekly.pct)% used, $(Reset-Text $u.weekly.resetsAt $true)"
-      $pace = Pace-Line $u.weekly 'weekly'; if ($pace) { $lines += $pace }
+      $lines += "  $(if ($u.weekly.span) { $u.weekly.span } else { 'Weekly' })  $($u.weekly.pct)% used, $(Reset-Text $u.weekly.resetsAt $true)"
+      $pace = Pace-Line $u.weekly; if ($pace) { $lines += $pace }
     }
     if ($t) { $lines += "  Today $(Short-Num $t.total) tokens ($(Short-Num $t.inOut) in/out)" }
     $monthLine = Month-TooltipLine $m
     if ($monthLine) { $lines += $monthLine }
   }
   if (Nothing-Found $d (Get-Sections $d $script:mode)) { $lines += $nothingText }
+  $guardLines = Guard-TooltipLines
+  if ($guardLines) { $lines += ''; $lines += $guardLines }
   $spotifyLine = Spotify-TooltipLine
   if ($spotifyLine) { $lines += $spotifyLine }
   $lines += ''
@@ -489,12 +567,16 @@ function Update-Tooltip {
   if (Has-MonthRow (Get-Sections $d $script:mode)) { $lines += 'mo = this billing month (pay day in billing.json), ~% estimated as weekly limit × weeks in the month (no official monthly limit)' }
   $lines += 'Click the butterfly to show Claude / Codex / both · hold it to change shape · right-click → Look for light, dark and see-through'
   $script:tipText = $lines -join "`n"
-  # Tray hover text (Windows cuts it at 63 characters).
-  $short = foreach ($p in @(@('Claude', $d.claude), @('Codex', $d.codex))) {
-    if ($p[1].fiveHour) { "$($p[0]) $($p[1].fiveHour.pct)%/$($p[1].weekly.pct)%" }
-  }
-  $trayText = 'AI Usage' + $(if ($short) { ': ' + ($short -join ', ') })
-  $tray.Text = $trayText.Substring(0, [Math]::Min(63, $trayText.Length))
+  # Tray hover text, one line per plan: "Claude 18%/3% · Ends 22 Jan".
+  # Whichever windows a product has (Codex Go and Gemini have no 5-hour one).
+  $short = @(foreach ($p in @(@('Claude', 'claude'), @('Codex', 'codex'), @('Gemini', 'gemini'))) {
+    $u = $d.($p[1]); $m = $d.month.($p[1])
+    $pcts = @($u.fiveHour, $u.weekly | Where-Object { $_ } | ForEach-Object { "$($_.pct)%" })
+    $parts = @(if ($pcts.Count) { $pcts -join '/' }) + @(if ($m) { Plan-Label $m.cancels (Month-Info $m).plan })
+    if ($parts.Count) { "$($p[0]) $($parts -join ' · ')" }
+  })
+  if ($d.spotify) { $short += "$($d.spotify.name) $(Plan-Label $d.spotify.cancels (Spotify-Date))" }
+  Set-TrayText $(if ($short.Count) { $short -join "`n" } else { 'ZincUsage' })
 }
 
 # Background poll: start node, pick up its output on a fast timer.
@@ -531,6 +613,7 @@ $check.Add_Tick({
       $script:updatedAt = Get-Date
       Update-Tooltip
       Check-Alerts
+      Update-TrayIcon
       $form.Invalidate()
       First-Run-Hint
     } else { $script:pollError = $true }
@@ -553,9 +636,11 @@ $tick.Add_Tick({
 })
 $tick.Start()
 
-# Every 60 s: faster polling got the Claude usage endpoint to 429 us indefinitely.
+# Every 10 s (user asked 2026-12-14, "15 s or less"). Safe only because lib/live.js throttles the APIs itself (Claude 300 s,
+# Codex 60 s): the 10 s polls read local data (status-line cache, Codex session logs, agy cache).
+# Polling the Claude endpoint itself at 20 s once got 429 for over an hour.
 $poll = New-Object Windows.Forms.Timer
-$poll.Interval = 60000
+$poll.Interval = 10000
 $poll.Add_Tick({ Start-Poll })
 $poll.Start()
 
@@ -564,6 +649,7 @@ $poll.Start()
 $script:moved = $false
 
 function Set-Layout($name) {
+  if ($script:layout -eq 'titlebar' -and $name -ne 'titlebar') { $script:layout = $name; Titlebar-Leave }
   $script:layout = $name
   foreach ($k in $layoutItems.Keys) { $layoutItems[$k].Checked = ($k -eq $name) }
   try { $name | Set-Content $layoutFile } catch {}
@@ -639,9 +725,12 @@ $menu = New-Object Windows.Forms.ContextMenuStrip
 # What you reach for most is on top; every setting is one of three submenus, so the list stays short
 # enough to read at a glance. The same menu serves the widget and the tray icon.
 $menu.ShowImageMargin = $false
+[void]$menu.Items.Add('Open dashboard', $null, { Open-DashboardPage })
+# Shown once the page is online ("live": true in cloud\config.json).
+try { if ((Get-Content (Join-Path $PSScriptRoot 'cloud\config.json') -Raw | ConvertFrom-Json).live) { [void]$menu.Items.Add('Phone page', $null, { Open-PhonePage }) } } catch {}
 [void]$menu.Items.Add('Usage settings...', $null, { Show-UsageSettings })
 [void]$menu.Items.Add('Show mini overlay', $null, { Set-Layout 'mini'; Show-Widget })
-[void]$menu.Items.Add('Show full dashboard (click-through)', $null, { Set-Layout 'dashboard'; Show-Widget })
+[void]$menu.Items.Add('Show large overlay (click-through)', $null, { Set-Layout 'dashboard'; Show-Widget })
 [void]$menu.Items.Add('Hide widget', $null, { Hide-Widget })
 [void]$menu.Items.Add('-')
 [void]$menu.Items.Add('Details', $null, { Show-Details })
@@ -667,6 +756,7 @@ foreach ($k in $modeItems.Keys) { $modeItems[$k].Checked = ($k -eq $script:mode)
 
 $shapeMenu = $menu.Items.Add('Shape (all click-through)')
 $layoutItems = @{
+  titlebar   = $shapeMenu.DropDownItems.Add('In the terminal title bar', $null, { Set-Layout 'titlebar' })
   mini       = $shapeMenu.DropDownItems.Add('Mini', $null, { Set-Layout 'mini' })
   summary    = $shapeMenu.DropDownItems.Add('Mini + dates', $null, { Set-Layout 'summary' })
   dashboard  = $shapeMenu.DropDownItems.Add('Dashboard', $null, { Set-Layout 'dashboard' })
@@ -676,6 +766,12 @@ $layoutItems = @{
   square     = $shapeMenu.DropDownItems.Add('Square gauges', $null, { Set-Layout 'square' })
 }
 foreach ($k in $layoutItems.Keys) { $layoutItems[$k].Checked = ($k -eq $script:layout) }
+# Title-bar layout: whether the strip shows in the terminal's title bar.
+$stripItem = $menu.Items.Add('Strip in the terminal title bar', $null, { Set-Strip (-not $script:stripOn) })
+$stripItem.Checked = $script:stripOn
+# Title-bar layout: whether a small card shows in the bottom-left when the terminal is not in front.
+$cardItem = $menu.Items.Add('Card when not in the terminal', $null, { Set-Card (-not $script:cardOn) })
+$cardItem.Checked = $script:cardOn
 
 # Look: the colours (lib\theme.ps1) and how much you can see through it (lib\see-through.ps1).
 $lookMenu = $menu.Items.Add('Look')
@@ -719,7 +815,7 @@ Draw-Butterfly $tg 11 12
 $tg.Dispose()
 $tray = New-Object Windows.Forms.NotifyIcon
 $tray.Icon = [Drawing.Icon]::FromHandle($trayBmp.GetHicon())
-$tray.Text = 'AI Usage'
+$tray.Text = 'ZincUsage'
 $tray.ContextMenuStrip = $menu
 $tray.Add_MouseClick({ if ($_.Button -eq 'Left') { Show-Widget } })
 $tray.Visible = $true
