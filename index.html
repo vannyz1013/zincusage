@@ -3,11 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-s2ljqtCIzmbcaZzM3xjNRchBmSIJjdZwahc5njpGEqM=' 'sha256-yQvSYu4/bCFPA36bx9O9VteSdqzMhyLibojlEtDACto='; style-src 'unsafe-inline'; connect-src https://whaifxqzmagbavnnrnga.supabase.co; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-s2ljqtCIzmbcaZzM3xjNRchBmSIJjdZwahc5njpGEqM=' 'sha256-yQvSYu4/bCFPA36bx9O9VteSdqzMhyLibojlEtDACto='; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src https://whaifxqzmagbavnnrnga.supabase.co; form-action 'none'; base-uri 'none'">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#2e1f58">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="ZincUsage">
 <title>ZincUsage</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
 <style>
 :root { color-scheme: light dark;
   --bg:#f6f5fa; --card:#ffffff; --ink:#2b2140; --label:#6a6080; --rule:#ebe8f2; --track:#ece8f7; --accent:#6b46d6; --wash:#6b46d61f;
@@ -71,6 +75,7 @@ summary:focus-visible, button:focus-visible { outline:2px solid var(--accent); o
 @media (max-width:900px) { .cards { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 [hidden] { display:none !important; }
 @media (max-width:760px) { body { padding:16px; } .cards, .wide .wins { grid-template-columns:minmax(0,1fr); } .wide { grid-column:auto; } .two { grid-template-columns:minmax(0,1fr); } .hero .say { font-size:24px; } }
+.hero h1 { display:flex; align-items:center; gap:12px; } .hero .top { align-items:center; }
 #live { display:grid; gap:20px; }
 .gate { display:grid; gap:16px; max-width:420px; width:100%; margin:0 auto; } .gate label { display:grid; gap:4px; font-weight:600; }
 input { font:inherit; font-size:16px; color:var(--ink); background:var(--bg); border:1px solid var(--label); border-radius:10px; padding:10px 12px; width:100%; } input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
@@ -80,7 +85,7 @@ input { font:inherit; font-size:16px; color:var(--ink); background:var(--bg); bo
 </head>
 <body>
 <main>
-  <header class="hero"><div class="top"><h1>ZincUsage</h1><span id="status" role="status">Loading…</span></div><p class="say" id="say">Reading your usage…</p><p class="more" id="more"></p></header>
+  <header class="hero"><div class="top"><h1><img src="icon.svg" alt="" width="34" height="34">ZincUsage</h1><span id="status" role="status">Loading…</span></div><p class="say" id="say">Reading your usage…</p><p class="more" id="more"></p></header>
   <form class="card gate" id="gate" hidden>
     <label>Email<input id="email" type="email" autocomplete="username" required></label>
     <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
