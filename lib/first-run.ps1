@@ -6,12 +6,11 @@
 $hintFile = Join-Path $env:USERPROFILE '.claude\usage-widget-hint.txt'
 
 $hintText = @'
-Welcome — your Claude, Codex and Spotify plan limits.
+Welcome to ZincUsage: your Claude, Codex and Gemini limits.
 
   Click ≡                   plans, details, layouts and settings
   Drag ≡                    move the widget
-  Pet butterfly             show usage; click again to hide it
-  Command Center            Usage settings
+  Click the tray icon       open the dashboard
   Usage area                click-through to the app underneath
 
 This note is only shown once.

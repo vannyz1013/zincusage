@@ -2,6 +2,8 @@
 // Prints both usages as JSON; the desktop widget polls this. The dashboard (dashboard-server.js) uses collect().
 // `node usage-json.js fresh` also skips the token cache (lib/token-cache.js): that is the ⟳ button.
 // Every usage carries asOf (unix s): the widget greys out anything too old.
+// Everything ZincUsage remembers lives in ~/.claude, which a PC with only Codex or Gemini doesn't have yet.
+require('fs').mkdirSync(require('path').join(require('os').homedir(), '.claude'), { recursive: true });
 const { readUsage } = require('./lib/usage');
 const { readTokens } = require('./lib/tokens');
 const { monthPercent } = require('./lib/month');
