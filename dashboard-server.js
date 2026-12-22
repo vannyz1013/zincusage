@@ -48,7 +48,7 @@ const server = http.createServer(async (req, res) => {
   const send = (code, type, body) => {
     res.writeHead(code, {
       'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
-      'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
+      'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'",
     });
     res.end(body);
   };
@@ -57,6 +57,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, URL_);
   try {
     if (url.pathname === '/') return send(200, 'text/html', fs.readFileSync(path.join(__dirname, 'dashboard.html')));
+    if (url.pathname === '/icon.svg') return send(200, 'image/svg+xml', fs.readFileSync(path.join(__dirname, 'brand-assets', 'zincusage-icon.svg')));
     const body = Object.hasOwn(API, url.pathname) ? await API[url.pathname](url.searchParams) : undefined;
     if (body === undefined) return send(404, 'text/plain', 'Not found');
     return send(200, 'application/json', JSON.stringify(body));

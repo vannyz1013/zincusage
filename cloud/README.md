@@ -10,8 +10,8 @@ GitHub Pages site:
 3. Run `node cloud/build.js` and publish the `cloud/dist` folder with GitHub Pages.
 4. Set `"live": true`, restart ZincUsage, and choose **Phone page** in the tray menu. Sign in and click **Connect**.
 
-The author's page is online since 2026-12-22 and shows each person only their own numbers. Its `gh-pages` branch holds just
-`index.html` and `.nojekyll`.
+The author's page is online since 2026-12-22 and shows each person only their own numbers. Its `gh-pages` branch holds
+just the contents of `cloud/dist`.
 
 | File | What it does |
 |---|---|
@@ -19,6 +19,7 @@ The author's page is online since 2026-12-22 and shows each person only their ow
 | `push.js` | Sends the numbers every 5 minutes, once connected (called by `usage-json.js`) |
 | `connect.js` | Makes this PC's key and opens the page to register its hash |
 | `page.js`, `build.js` | Sign-in part; builds `dist/index.html` from `dashboard.html` |
+| `icons/` | Home-screen icons: `brand-assets/zincusage-icon.svg` as square PNGs |
 | `config.json` | Public values only: project URL, publishable key, page address, `live` |
 
 Sent: usage %, reset times, forecasts, plan and Spotify dates, 7 days of % history.

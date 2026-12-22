@@ -33,11 +33,16 @@ const parts = html.split(/<script>|<\/script>/);
 if (parts.length !== 3) throw new Error('Expected one script in dashboard.html');
 const scripts = [once(fs.readFileSync(at('page.js'), 'utf8').replace(/\r\n/g, '\n'), "'__CONFIG__'", JSON.stringify({ url: config.url, anonKey: config.anonKey })), parts[1]];
 const hashes = scripts.map((s) => `'sha256-${crypto.createHash('sha256').update(s).digest('base64')}'`).join(' ');
-const csp = `default-src 'none'; script-src ${hashes}; style-src 'unsafe-inline'; connect-src ${new URL(config.url).origin}; form-action 'none'; base-uri 'none'`;
+const csp = `default-src 'none'; script-src ${hashes}; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src ${new URL(config.url).origin}; form-action 'none'; base-uri 'none'`;
 html = parts[0] + scripts.map((s) => `<script>${s}</script>`).join('\n') + parts[2];
-html = once(html, '<title>', `<meta http-equiv="Content-Security-Policy" content="${csp}">\n<meta name="robots" content="noindex">\n<meta name="referrer" content="no-referrer">\n<meta name="theme-color" content="#2e1f58">\n<title>`);
+html = once(html, '<title>', `<meta http-equiv="Content-Security-Policy" content="${csp}">\n<meta name="robots" content="noindex">\n<meta name="referrer" content="no-referrer">\n<meta name="theme-color" content="#2e1f58">\n<link rel="apple-touch-icon" href="apple-touch-icon.png">\n<link rel="manifest" href="manifest.webmanifest">\n<meta name="apple-mobile-web-app-title" content="ZincUsage">\n<title>`);
 const out = process.argv[3] || at('dist');
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, 'index.html'), html);
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
+fs.copyFileSync(at('..', 'brand-assets', 'zincusage-icon.svg'), path.join(out, 'icon.svg'));
+for (const f of ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png']) fs.copyFileSync(at('icons', f), path.join(out, f));
+const png = (n) => ({ src: `icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any maskable' });
+fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({ name: 'ZincUsage', short_name: 'ZincUsage', start_url: './', scope: './',
+  display: 'standalone', background_color: '#f6f5fa', theme_color: '#2e1f58', icons: [png(192), png(512)] }));
 console.log(`${path.join(out, 'index.html')} ${(html.length / 1024).toFixed(0)} KB`);

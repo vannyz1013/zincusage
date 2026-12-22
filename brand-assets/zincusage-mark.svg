@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192" role="img" aria-labelledby="title">
+  <title id="title">ZincUsage mark</title>
+  <g fill="#7655B5">
+    <path d="M22 67 46 44h91q15 0-5 24l-110-1Z"/>
+    <path d="m13 147 55-54q12-12 59-12l-51 52q-13 14-27 14H13Z"/>
+    <path d="m70 148 47-47h57l-45 44q-5 3-59 3Z"/>
+    <path d="m157 26 4 13 13 4-13 4-4 13-4-13-13-4 13-4 4-13Z"/>
+  </g>
+  <rect x="108" y="117" width="61" height="48" rx="6" fill="#FFFDF9"/>
+  <path d="M120 153v-10h7v10m7 0v-19h7v19m7 0v-28h7v28" fill="none" stroke="#7655B5" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,3 +1,5 @@
+<img src="brand-assets/zincusage-icon.svg" alt="" width="72">
+
 # ZincUsage
 
 See how much of your **Claude, Codex and Gemini** plans you have used, when each limit resets, and whether you will
