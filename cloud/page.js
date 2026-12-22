@@ -59,7 +59,7 @@
       const p = row.payload;
       const age = (Date.now() - Date.parse(row.updated_at)) / 1000;
       show('live');
-      return { usage: { ...p.usage, month: p.month, spotify: p.spotify }, rows: p.rows, stops: null,
+      return { usage: { ...p.usage, month: p.month, geminiPlan: p.geminiPlan, spotify: p.spotify }, rows: p.rows, stops: null,
         note: age > 900 ? `Your PC is offline. Last numbers: ${ago(age)}` : `From your PC, ${ago(age)}` };
     },
   };

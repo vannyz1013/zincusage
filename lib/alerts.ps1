@@ -92,6 +92,8 @@ function Check-Alerts {
       Check-Window $name $w[0] $w[1] $w[2]
     }
   }
+  $gp = $script:data.geminiPlan
+  if ($gp) { Check-Plan 'Gemini' $gp.cancels ([DateTime]::ParseExact($gp.planDate, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)) $null }
   if ($script:data.spotify) { Check-Plan $script:data.spotify.name $script:data.spotify.cancels (Spotify-Date) $script:data.spotify.price }
   if ($script:warnOn) { Check-GuardAlerts }
 }

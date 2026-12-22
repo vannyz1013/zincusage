@@ -55,6 +55,7 @@ To see when your plans end or renew, copy `billing.example.json` to `billing.jso
 
 - `payDay`: the day of the month you pay. `cancels`: `true` if you cancelled and it will end.
 - `"until": "2026-12-24"`: optional, the exact date from the billing page.
+- **Gemini** works the same way, with a `"gemini"` entry. For a yearly plan, add `"until"`.
 - **Codex** needs no entry: its date comes from ChatGPT.
 - **Claude** gives no date, only whether the plan is active, so ZincUsage follows it from the date you enter. This
   assumes a monthly plan.

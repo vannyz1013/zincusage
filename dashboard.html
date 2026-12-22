@@ -139,7 +139,7 @@ function drawHero(d) {
 // out itself, out of date, or whose plan has ended.
 function roomiest(d, not) {
   return Object.keys(NAMES).filter((k) => {
-    const wins = d[k] ? SLOTS.map(([s]) => d[k][s]).filter(Boolean) : [], plan = (d.month || {})[k];
+    const wins = d[k] ? SLOTS.map(([s]) => d[k][s]).filter(Boolean) : [], plan = planOf(d, k);
     return k !== not && wins.length && now() - d[k].asOf < 3600 && ((d.guard || {})[k] || {}).state !== 'blocking'
       && !wins.some((w) => w.pace && w.pace.fullAt && w.pace.fullAt - now() < 86400)
       && !(plan && plan.cancels && plan.planDate && new Date(`${plan.planDate}T23:59`) < new Date());
@@ -249,14 +249,15 @@ $('chart').onpointerenter = () => { hovering = true; };
 $('chart').onpointerleave = () => { hovering = false; };
 addEventListener('resize', () => { if (latest) drawCharts(...latest); });
 
+const planOf = (d, k) => (k === 'gemini' ? d.geminiPlan : (d.month || {})[k]);
 function drawPlans(d) {
-  const plans = ['claude', 'codex'].filter((k) => d.month[k]).map((k) => [NAMES[k], d.month[k].planDate, d.month[k].cancels, null]);
+  const plans = Object.keys(NAMES).map((k) => [NAMES[k], planOf(d, k)]).filter(([, p]) => p).map(([name, p]) => [name, p.planDate, p.cancels, null]);
   if (d.spotify) plans.push([d.spotify.name, d.spotify.next, d.spotify.cancels, d.spotify.price]);
   plans.sort((a, b) => a[1].localeCompare(b[1]));
   $('plans').replaceChildren(...plans.map(([name, date, cancels, price]) => {
     const left = Math.round((new Date(`${date}T00:00`) - new Date().setHours(0, 0, 0, 0)) / 86400000);
     const when = left < 0 ? '' : left === 0 ? 'Today' : left === 1 ? 'Tomorrow' : `${left} days`;
-    const line = el('div', 'line30'), mark = el('i', cancels ? 'end' : ''); mark.style.left = `${Math.max(0, Math.min(100, left / 31 * 100))}%`; line.append(mark); line.title = 'From today to 31 days ahead';
+    const line = el('div', 'line30'), mark = el('i', cancels ? 'end' : ''); mark.style.left = `${Math.max(0, Math.min(100, left / 31 * 100))}%`; line.append(mark); if (left > 31) line.style.visibility = 'hidden'; line.title = 'From today to 31 days ahead';
     return el('div', 'plan', el('div', '', el('b', '', name), el('div', 'soft', `${cancels ? (left < 0 ? 'Ended' : 'Ends') : 'Renews'} ${day(date)}${price ? `, ${price.replace(/ /g, "\u00a0")}` : ''}`)), line,
       el('div', 'days', when ? el('span', cancels && left <= 7 ? 'pill rose' : cancels ? '' : 'good', when) : null));
   }));

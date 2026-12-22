@@ -94,8 +94,9 @@ test('the PC sends only what it says it sends', () => {
   const now = 1.8e9, win = { pct: 5, resetsAt: now + 9, pace: { atReset: 7, SECRET: 1 }, SECRET: 1 };
   const rows = Array.from({ length: 3000 }, (_, i) => ({ t: now - i * 300, claude: { since: 123, weekly: [5, now] } })).reverse();
   const p = payload({ claude: { asOf: now, plan: 'SECRET', weekly: win, SECRET: 1 }, guard: { SECRET: 1 }, tokens: { SECRET: 1 }, accounts: { SECRET: 1 },
-    month: { claude: { planDate: '2027-01-22', cancels: true, total: 'SECRET' } }, spotify: { name: 'Spotify', next: '2027-01-17', cancels: false, price: 'SECRET' } }, rows, now);
+    month: { claude: { planDate: '2027-01-22', cancels: true, total: 'SECRET' } }, geminiPlan: { planDate: '2027-09-02', cancels: true, SECRET: 1 }, spotify: { name: 'Spotify', next: '2027-01-17', cancels: false, price: 'SECRET' } }, rows, now);
   const text = JSON.stringify(p);
+  assert.deepEqual(p.geminiPlan, { planDate: '2027-09-02', cancels: true });
   assert.ok(!text.includes('SECRET') && !text.includes('since'));
   assert.ok(p.rows.length <= 230 && p.rows.at(-1).t === now && text.length < 65536);
 });

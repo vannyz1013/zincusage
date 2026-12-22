@@ -40,7 +40,7 @@ function payload(data, history, now = Date.now() / 1000) {
     // The last sample of each older hour.
     if (last && r.t < now - FINE_S && Math.floor(last.t / POINT_S) === Math.floor(r.t / POINT_S)) rows[rows.length - 1] = row; else rows.push(row);
   }
-  return { v: 1, usage, month: { claude: plan(month.claude), codex: plan(month.codex) },
+  return { v: 1, usage, month: { claude: plan(month.claude), codex: plan(month.codex) }, geminiPlan: plan(data.geminiPlan),
     spotify: data.spotify ? { name: data.spotify.name, next: data.spotify.next, cancels: data.spotify.cancels } : null, rows };
 }
 

@@ -7,7 +7,7 @@ require('fs').mkdirSync(require('path').join(require('os').homedir(), '.claude')
 const { readUsage } = require('./lib/usage');
 const { readTokens } = require('./lib/tokens');
 const { monthPercent } = require('./lib/month');
-const { readSpotify } = require('./lib/spotify');
+const { readSpotify, readGeminiPlan } = require('./lib/spotify');
 const { readHistory, record, annotate } = require('./lib/history');
 const { accountSince } = require('./lib/account');
 const { refreshPlans } = require('./lib/plans');
@@ -35,6 +35,7 @@ async function collect(fresh = false) {
     tokens: { claude: today.claude || null, codex: today.codex || null },
     month: { claude: withPct('claude'), codex: withPct('codex') },
     spotify: readSpotify(),
+    geminiPlan: readGeminiPlan(), // not under month: Gemini has no token counts, so no mo row
     guard: await allGuardStatus(usage),
   };
 }
