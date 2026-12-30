@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-s2ljqtCIzmbcaZzM3xjNRchBmSIJjdZwahc5njpGEqM=' 'sha256-yQvSYu4/bCFPA36bx9O9VteSdqzMhyLibojlEtDACto='; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src https://whaifxqzmagbavnnrnga.supabase.co; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-aK9FIzrxMOw0kldfbYQiLMtaI6s7w7v2G7pYi8tKaIY=' 'sha256-XsVH77iBelxlWgRWADZTps7W4gFn9Z+LPd268YVTxQQ=' 'sha256-cmaFsCTzbEWJfpkv56OrT2TIwwserxoegQGXb/MPgSs='; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src https://whaifxqzmagbavnnrnga.supabase.co; form-action 'none'; base-uri 'none'">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#2e1f58">
@@ -75,7 +75,7 @@ summary:focus-visible, button:focus-visible { outline:2px solid var(--accent); o
 @media (max-width:900px) { .cards { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 [hidden] { display:none !important; }
 @media (max-width:760px) { body { padding:16px; } .cards, .wide .wins { grid-template-columns:minmax(0,1fr); } .wide { grid-column:auto; } .two { grid-template-columns:minmax(0,1fr); } .hero .say { font-size:24px; } }
-.hero h1 { display:flex; align-items:center; gap:12px; } .hero .top { align-items:center; }
+.hero h1 { display:flex; align-items:center; gap:12px; } .hero .top { align-items:center; } .tools { display:flex; align-items:center; gap:14px; } .tools a { color:var(--heroInk); font-weight:600; text-decoration:none; background:#ffffff1f; border-radius:9px; padding:5px 13px; } .tools a:hover { background:#ffffff33; } .tools a:focus-visible { outline:2px solid #fff; outline-offset:2px; }
 #live { display:grid; gap:20px; }
 .gate { display:grid; gap:16px; max-width:420px; width:100%; margin:0 auto; } .gate label { display:grid; gap:4px; font-weight:600; }
 input { font:inherit; font-size:16px; color:var(--ink); background:var(--bg); border:1px solid var(--label); border-radius:10px; padding:10px 12px; width:100%; } input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
@@ -85,7 +85,7 @@ input { font:inherit; font-size:16px; color:var(--ink); background:var(--bg); bo
 </head>
 <body>
 <main>
-  <header class="hero"><div class="top"><h1><img src="icon.svg" alt="" width="34" height="34">ZincUsage</h1><span id="status" role="status">Loading…</span></div><p class="say" id="say">Reading your usage…</p><p class="more" id="more"></p></header>
+  <header class="hero"><div class="top"><h1><img src="icon.svg" alt="" width="34" height="34">ZincUsage</h1><span class="tools"><a id="office" href="office/">Office</a><span id="status" role="status">Loading…</span></span></div><p class="say" id="say">Reading your usage…</p><p class="more" id="more"></p></header>
   <form class="card gate" id="gate" hidden>
     <label>Email<input id="email" type="email" autocomplete="username" required></label>
     <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
@@ -104,15 +104,12 @@ input { font:inherit; font-size:16px; color:var(--ink); background:var(--bg); bo
   </div>
   <button id="out" class="all" type="button" hidden>Sign out</button>
 </main>
-<script>// The phone page's own part: sign in with the ZincLog account, then feed dashboard.html from Supabase.
-// cloud/build.js puts this in front of the dashboard's script. CONFIG is filled in there.
-(() => {
+<script>// Sign-in for the phone pages (usage and office): one ZincLog account session, shared because both are on one site.
+// cloud/build.js fills in CONFIG.
+window.zincSession = (() => {
   const CONFIG = {"url":"https://whaifxqzmagbavnnrnga.supabase.co","anonKey":"sb_publishable_cXErFJS14JKEE48o0vfp8g_gx9xTY54"};
   const STORE = 'zincusage-session';
-  const byId = (id) => document.getElementById(id);
   const saved = () => { try { return JSON.parse(localStorage.getItem(STORE)); } catch { return null; } };
-  const pending = (/^#connect=([0-9a-f]{64})$/.exec(location.hash) || [])[1] || null;
-  if (location.hash) history.replaceState(null, '', location.pathname);
   class SignedOut extends Error {}
 
   async function api(path, body, token) {
@@ -130,17 +127,51 @@ input { font:inherit; font-size:16px; color:var(--ink); background:var(--bg); bo
     localStorage.setItem(STORE, JSON.stringify({ access: s.access_token, refresh: s.refresh_token, until: Date.now() + (s.expires_in - 60) * 1000 }));
     return s.access_token;
   }
+  // A refresh token works once, so two open pages must not both use it: one at a time, and look again first.
+  const alone = (fn) => (navigator.locks ? navigator.locks.request(STORE, fn) : fn());
   let renewing = null;
   async function token() {
     const s = saved();
     if (!s) throw new SignedOut();
     if (s.until > Date.now()) return s.access;
-    renewing ||= api('/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh }).then(keep)
-      .catch((e) => { if (e.status >= 400 && e.status < 500 && e.status !== 429) { localStorage.removeItem(STORE); throw new SignedOut(); } throw e; })
-      .finally(() => { renewing = null; });
+    renewing ||= alone(async () => {
+      const now = saved();
+      if (!now) throw new SignedOut();
+      if (now.until > Date.now()) return now.access;
+      return api('/auth/v1/token?grant_type=refresh_token', { refresh_token: now.refresh }).then(keep)
+        .catch((e) => { if (e.status >= 400 && e.status < 500 && e.status !== 429) { localStorage.removeItem(STORE); throw new SignedOut(); } throw e; });
+    }).finally(() => { renewing = null; });
     return renewing;
   }
-
+  // Wires the sign-in form that both pages have.
+  function form(done) {
+    const byId = (id) => document.getElementById(id);
+    byId('gate').onsubmit = async (e) => {
+      e.preventDefault();
+      const go = byId('go'); go.disabled = true; byId('wrong').textContent = '';
+      try {
+        keep(await api('/auth/v1/token?grant_type=password', { email: byId('email').value.trim(), password: byId('password').value }));
+        byId('password').value = '';
+        done();
+      } catch (err) {
+        byId('wrong').textContent = err.status === 400 ? 'Wrong email or password.' : err.status === 429 ? 'Too many tries. Wait a minute.' : `Could not sign in: ${err.message}`;
+      } finally { go.disabled = false; }
+    };
+  }
+  function signOut() {
+    const s = saved(); localStorage.removeItem(STORE);
+    return s ? api('/auth/v1/logout?scope=local', {}, s.access).catch(() => {}) : Promise.resolve();
+  }
+  return { STORE, SignedOut, api, saved, token, form, signOut };
+})();
+</script>
+<script>// The phone page's own part: after sign-in (session.js), feeds dashboard.html from Supabase.
+// cloud/build.js puts both in front of the dashboard's script.
+(() => {
+  const { SignedOut, api, saved, token } = window.zincSession;
+  const byId = (id) => document.getElementById(id);
+  const pending = (/^#connect=([0-9a-f]{64})$/.exec(location.hash) || [])[1] || null;
+  if (location.hash) history.replaceState(null, '', location.pathname);
   const ago = (s) => (s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 129600 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`);
   function show(what, title, more) {
     for (const id of ['gate', 'link']) byId(id).hidden = id !== what;
@@ -182,17 +213,7 @@ input { font:inherit; font-size:16px; color:var(--ink); background:var(--bg); bo
   }
 
   addEventListener('DOMContentLoaded', () => {
-    byId('gate').onsubmit = async (e) => {
-      e.preventDefault();
-      const go = byId('go'); go.disabled = true; byId('wrong').textContent = '';
-      try {
-        keep(await api('/auth/v1/token?grant_type=password', { email: byId('email').value.trim(), password: byId('password').value }));
-        byId('password').value = '';
-        start();
-      } catch (err) {
-        byId('wrong').textContent = err.status === 400 ? 'Wrong email or password.' : err.status === 429 ? 'Too many tries. Wait a minute.' : `Could not sign in: ${err.message}`;
-      } finally { go.disabled = false; }
-    };
+    window.zincSession.form(start);
     byId('yes').onclick = async () => {
       byId('linkWrong').textContent = '';
       try { await api('/rest/v1/rpc/zincusage_connect', { p_key_hash: connecting }, await token()); connecting = null; empty = true; start(); }
@@ -200,8 +221,7 @@ input { font:inherit; font-size:16px; color:var(--ink); background:var(--bg); bo
     };
     byId('no').onclick = () => { connecting = null; start(); };
     byId('out').onclick = async () => {
-      const s = saved(); localStorage.removeItem(STORE);
-      if (s) api('/auth/v1/logout?scope=local', {}, s.access).catch(() => {});
+      window.zincSession.signOut();
       byId('live').querySelectorAll('#cards,#chart,#plans,#tabs,#ranges').forEach((n) => n.replaceChildren()); // leave nothing behind
       start();
     };
@@ -439,7 +459,7 @@ async function refresh() {
     $('status').textContent = 'Not connected'; $('say').textContent = 'The dashboard lost its connection.'; $('more').textContent = source.failed ? 'Check your internet, then reload.' : 'Open it again from the tray icon.';
   }
 }
-if (!source.wait) { refresh(); setInterval(refresh, 15000); }
+if (!source.wait) { $('office').hidden = false; refresh(); setInterval(refresh, 15000); } // on the phone page, cloud/build.js decides
 </script>
 </body>
 </html>
