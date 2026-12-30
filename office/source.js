@@ -18,7 +18,7 @@ function unpack(p) {
     results: result ? [{ ...result, round: t.round }] : [], reviews: review ? [{ ...review, round: t.round }] : [], runs: run ? [{ ...run, status: 'running' }] : [],
     acceptance: t.status === 'accepted' ? { at: t.acceptedAt, reviewed: reviewed === true, note: '' } : null }));
   const busy = tasks.find((t) => t.runs.length), run = busy && busy.runs[0];
-  return { state: { projects: p.projects, tasks, meetings: p.meetings.map((m) => ({ agenda: '', outcome: '', taskId: null, ...m })), activity: [], older: p.older }, briefing: p.briefing,
+  return { sessions: p.sessions || null, state: { projects: p.projects, tasks, meetings: p.meetings.map((m) => ({ agenda: '', outcome: '', taskId: null, ...m })), activity: [], older: p.older }, briefing: p.briefing,
     run: run ? { id: `${busy.id}${run.startedAt}`, taskId: busy.id, by: run.by, kind: run.kind, startedAt: Date.parse(run.startedAt), stage: 'Working', lines: [] } : null };
 }
 async function officeState() {
@@ -31,8 +31,8 @@ async function officeState() {
     state = unpack(row.payload); syncedAt = version = row.updated_at;
   }
   // A run in an old snapshot may be long over, so it is only shown as going while the PC reports.
-  const run = sync().online ? state.run : null;
-  return { rev: version, briefing: state.briefing, run, ...(changed ? { state: { ...state.state, rev: version }, members: MEMBERS, repos: [], backups: [] } : {}) };
+  const { online } = sync(), run = online ? state.run : null;
+  return { rev: version, briefing: state.briefing, run, sessions: online ? state.sessions : null, ...(changed ? { state: { ...state.state, rev: version }, members: MEMBERS, repos: [], backups: [] } : {}) };
 }
 async function usage() {
   const row = await read('zincusage_state?select=usage:payload->usage,updated_at'), out = {};

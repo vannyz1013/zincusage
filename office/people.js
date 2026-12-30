@@ -1,5 +1,6 @@
-// The characters, built from simple shapes. Movement is decoration, except `work`: that is only set during a real run.
-import * as T from './vendor/three.js?v=843f61be4b';
+// The characters, built from simple shapes. How they move follows their state (see tick), and a state is only set from
+// something seen or recorded.
+import * as T from './vendor/three.js?v=bd23bdb6fc';
 
 const mats = new Map();
 export const mat = (color, more = {}) => {
@@ -15,6 +16,28 @@ export function add(parent, geo, material, x = 0, y = 0, z = 0, more = {}) {
   m.castShadow = more.cast !== false; m.receiveShadow = true;
   parent.add(m);
   return m;
+}
+// Joins the parts of one thing into as few meshes as possible, because each mesh costs a draw call: plain colours become
+// colours per corner on one material. The parts themselves stay, unseen, so a click still finds what was hit.
+const joined = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
+export function settle(root, skip = []) {
+  root.updateWorldMatrix(true, true); const toRoot = new T.Matrix4().copy(root.matrixWorld).invert(), sets = new Map(), plain = new Set([...mats].filter(([k]) => k.endsWith('{}')).map(([, m]) => m));
+  (function walk(o) {
+    if (skip.includes(o) || !o.visible) return;
+    if (o.isMesh && !o.material.transparent && !o.userData.alone) { const m = plain.has(o.material) ? joined : o.material, k = `${m.uuid}${o.castShadow}`; if (!sets.has(k)) sets.set(k, { m, list: [] }); sets.get(k).list.push(o); }
+    o.children.forEach(walk);
+  })(root);
+  for (const { m, list } of sets.values()) {
+    if (list.length < 2 && m !== joined) continue;
+    const parts = list.map((o) => o.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(toRoot, o.matrixWorld))), n = parts.reduce((a, g) => a + g.attributes.position.count, 0), all = { position: new Float32Array(n * 3), normal: new Float32Array(n * 3), uv: new Float32Array(n * 2) }, color = m === joined ? new Float32Array(n * 3) : null, index = []; let at = 0;
+    parts.forEach((g, i) => {
+      const c = list[i].material.color, count = g.attributes.position.count;
+      for (const k in all) all[k].set(g.attributes[k].array, at * (k === 'uv' ? 2 : 3)); if (color) for (let v = at; v < at + count; v++) c.toArray(color, v * 3);
+      if (g.index) for (const v of g.index.array) index.push(v + at); else for (let v = 0; v < count; v++) index.push(v + at); at += count; g.dispose();
+    });
+    const g = new T.BufferGeometry(); for (const k in all) g.setAttribute(k, new T.BufferAttribute(all[k], k === 'uv' ? 2 : 3)); if (color) g.setAttribute('color', new T.BufferAttribute(color, 3)); g.setIndex(new T.BufferAttribute(new Uint32Array(index), 1));
+    const mesh = new T.Mesh(g, m); mesh.castShadow = list[0].castShadow; mesh.receiveShadow = true; mesh.raycast = () => {}; list.forEach((o) => { o.visible = false; }); root.add(mesh);
+  }
 }
 const ball = (r) => new T.SphereGeometry(r, 24, 18);
 // A smooth, round-ended strand through some points.
@@ -75,16 +98,20 @@ export function person(id) {
   }
   if (k.extra === 'sun') for (let i = 0; i < 4; i++) add(head, new T.BoxGeometry(0.17, 0.03, 0.03), 0xffc27a, 0.27, 0.22, 0.17, { r: [0, 0.7, i * Math.PI / 4], cast: false });
   if (k.extra === 'clipboard') { const c = new T.Group(); add(c, new T.BoxGeometry(0.24, 0.32, 0.02), 0xb98254); add(c, new T.BoxGeometry(0.19, 0.25, 0.01), 0xfffaf0, 0, -0.01, 0.016); c.position.set(-0.02, -0.17, 0.3); c.rotation.set(-0.5, 0, 0); arms[1].add(c); }
-  bodyG.add(head); g.add(bodyG);
+  bodyG.add(head); g.add(bodyG); arms.forEach((a) => settle(a)); settle(head, eyes); settle(bodyG, [head, ...arms]);
   const seed = id.charCodeAt(0) + id.length * 3;
   let blink = 2 + (seed % 5);
-  // state: 'work' = a real run is going. 'hand' = tasks marked as started by hand. 'idle' = nothing recorded.
-  g.userData.tick = (t, dt, state) => {
-    const u = t + seed, busy = state === 'work';
-    bodyG.scale.y = 1 + Math.sin(u * (busy ? 3 : 1.6)) * 0.012;
-    head.rotation.y = busy ? Math.sin(u * 0.9) * 0.08 : Math.sin(u * 0.45) * 0.42;
-    head.rotation.x = busy ? 0.16 : state === 'hand' ? 0.1 + Math.sin(u * 0.5) * 0.05 : Math.sin(u * 0.7) * 0.05;
-    arms.forEach((a, i) => { a.rotation.x = busy ? Math.sin(u * 13 + i * 2.4) * 0.16 : Math.sin(u * 0.8 + i) * 0.04; });
+  // Eased, so a change of state is a movement and not a jump. Typing: a run or a session in the middle of a turn. A raised
+  // hand: it waits for an answer. A tilted head: can't tell. Leaning over the desk: started by hand. Else looking around.
+  const pose = { type: 0, raise: 0, tilt: 0, lean: 0 };
+  g.userData.tick = (t, dt, state, jump) => {
+    const u = t + seed, typing = state === 'work' || state === 'active', k = jump ? 1 : 1 - Math.exp(-dt * 5), to = { type: typing, raise: state === 'wait', tilt: state === 'unsure', lean: state === 'hand' };
+    for (const n in pose) pose[n] += (Number(to[n]) - pose[n]) * k;
+    const { type, raise, tilt, lean } = pose, rest = 1 - type;
+    bodyG.scale.y = 1 + Math.sin(u * (typing ? 3 : 1.6)) * 0.012; bodyG.position.y = raise * Math.abs(Math.sin(u * 2.2)) * 0.035;
+    head.rotation.y = type * Math.sin(u * 0.9) * 0.08 + rest * (1 - raise) * Math.sin(u * 0.45) * 0.42 + raise * 0.3;
+    head.rotation.x = type * 0.16 + lean * 0.12 + rest * (1 - raise) * Math.sin(u * 0.7) * 0.05 - raise * 0.08; head.rotation.z = tilt * 0.2;
+    arms.forEach((a, i) => { a.rotation.x = type * Math.sin(u * 13 + i * 2.4) * 0.16 + rest * Math.sin(u * 0.8 + i) * 0.04 - (i ? 0 : raise * 2.2); a.rotation.z = i ? 0 : -raise * (0.25 + Math.sin(u * 5) * 0.16); });
     blink -= dt; if (blink < 0) blink = 2.5 + ((u * 7) % 3);
     eyes.forEach((e) => { e.scale.y = blink < 0.13 ? 0.15 : 1.3; });
   };
