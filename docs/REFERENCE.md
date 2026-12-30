@@ -81,3 +81,4 @@ Claude and Codex have no monthly limit.
 | `lib/glance.ps1`, `lib/titlebar.ps1`, `lib/guard.ps1` | Time marks on the bars, the title bar strip, the guard's status |
 | `usage-guard.js` | Stops an AI near its limit and has it write a summary |
 | `cloud/` | The phone page |
+| `office/` | Zinc Office: see [OFFICE.md](OFFICE.md) |

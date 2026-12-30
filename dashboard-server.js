@@ -1,7 +1,8 @@
 // The ZincUsage dashboard: serves dashboard.html on 127.0.0.1 only and opens it as an app window in Chrome.
 // Started from the tray icon. If it is already running, just opens another window. Stops 5 minutes after the
 // page was last open. Read-only: GET requests, no settings, and the usage APIs keep lib/live.js's own limits.
-//   node dashboard-server.js [--no-open]
+// The one exception is Zinc Office under /office, which has its own checks and its own data folder (office/api.js).
+//   node dashboard-server.js [--no-open] [--office]     --office opens the office instead of the dashboard
 const http = require('http');
 const fs = require('fs');
 const os = require('os');
@@ -9,6 +10,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { collect } = require('./usage-json');
 const { readHistory } = require('./lib/history');
+const { createOffice } = require('./office/api');
 
 const PORT = 5199;
 const URL_ = `http://127.0.0.1:${PORT}/`;
@@ -22,7 +24,8 @@ function openPage() {
   if (process.argv.includes('--no-open')) return;
   const chrome = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA]
     .map((d) => path.join(d || '', 'Google', 'Chrome', 'Application', 'chrome.exe')).find((f) => fs.existsSync(f));
-  const [cmd, args] = chrome ? [chrome, [`--app=${URL_}`, '--window-size=1080,900']] : ['explorer.exe', [URL_]];
+  const page = process.argv.includes('--office') ? `${URL_}office/` : URL_;
+  const [cmd, args] = chrome ? [chrome, [`--app=${page}`, '--window-size=1080,900']] : ['explorer.exe', [page]];
   spawn(cmd, args, { detached: true, stdio: 'ignore' }).unref();
 }
 
@@ -44,6 +47,7 @@ const API = {
 };
 
 let seen = Date.now();
+let office = null; // made once this server has the port, so a second start can't touch a run that is going
 const server = http.createServer(async (req, res) => {
   const send = (code, type, body) => {
     res.writeHead(code, {
@@ -52,9 +56,15 @@ const server = http.createServer(async (req, res) => {
     });
     res.end(body);
   };
-  if (req.method !== 'GET' || !HOSTS.includes(req.headers.host)) return send(403, 'text/plain', 'Forbidden');
-  seen = Date.now();
+  if (!HOSTS.includes(req.headers.host)) return send(403, 'text/plain', 'Forbidden');
   const url = new URL(req.url, URL_);
+  if (/^\/office(\/|$)/.test(url.pathname)) {
+    seen = Date.now();
+    // If the office can't open its records, only the office says so; the usage dashboard goes on.
+    try { office ||= createOffice({ usage }); return await office.handle(req, res, url); } catch (e) { return send(500, 'text/plain', `Zinc Office could not open: ${e.message}`); }
+  }
+  if (req.method !== 'GET') return send(403, 'text/plain', 'Forbidden');
+  seen = Date.now();
   try {
     if (url.pathname === '/') return send(200, 'text/html', fs.readFileSync(path.join(__dirname, 'dashboard.html')));
     if (url.pathname === '/icon.svg') return send(200, 'image/svg+xml', fs.readFileSync(path.join(__dirname, 'brand-assets', 'zincusage-icon.svg')));
@@ -80,6 +90,7 @@ server.listen(PORT, '127.0.0.1', () => {
     const now = Date.now();
     if (now - tick > CHECK_MS * 3) seen = now; // the PC slept: give the page time to come back
     tick = now;
-    if (now - seen > IDLE_MS) process.exit(0);
+    if (now - seen > IDLE_MS && !(office && office.busy())) process.exit(0);
   }, CHECK_MS);
 });
+process.on('exit', () => { if (office) office.close(); }); // never leave an AI working unseen

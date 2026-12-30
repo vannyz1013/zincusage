@@ -19,6 +19,7 @@ just the contents of `cloud/dist`.
 | `push.js` | Sends the numbers every 5 minutes, once connected (called by `usage-json.js`) |
 | `connect.js` | Makes this PC's key and opens the page to register its hash |
 | `page.js`, `build.js` | Sign-in part; builds `dist/index.html` from `dashboard.html` |
+| `office-schema.sql` / `office-schema.down.sql` | **A proposal, not applied and not used:** a read-only copy of Zinc Office for the phone |
 | `icons/` | Home-screen icons: `brand-assets/zincusage-icon.svg` as square PNGs |
 | `config.json` | Public values only: project URL, publishable key, page address, `live` |
 

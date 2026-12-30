@@ -16,6 +16,8 @@ run out before then. For Windows.
 - **Notices:** when a limit you nearly used up is back, and 3 days before a plan ends or renews.
 - **Usage guard (optional):** stops an AI near its limit and has it write a summary first, so work isn't cut off halfway.
 - **Phone page (optional):** the same dashboard on your phone, behind a sign-in.
+- **Zinc Office (optional):** a small 3D office on this PC where you give tasks to Claude, Codex and Gemini, have the
+  work reviewed, and accept it yourself. See [docs/OFFICE.md](docs/OFFICE.md).
 
 It is free and needs no API key. You only need the AIs you use; the others are left out.
 
