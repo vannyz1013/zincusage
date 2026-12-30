@@ -3,7 +3,7 @@
 // knows no address on the PC. cloud/build.js puts it in the place of office/page/source.js and fills in the members.
 export const web = true;
 export const lost = 'No connection to the internet. This is what was loaded last.';
-const { members: MEMBERS, mascots: MASCOTS } = '__MEMBERS__';
+const MEMBERS = '__MEMBERS__';
 const session = window.zincSession, byId = (id) => document.getElementById(id);
 const OFFLINE_MS = 11 * 60000; // the PC reports every 5 minutes; two missed reports in a row mean it isn't there
 let syncedAt = null, state = null, version = null;
@@ -32,7 +32,7 @@ async function officeState() {
   }
   // A run in an old snapshot may be long over, so it is only shown as going while the PC reports.
   const run = sync().online ? state.run : null;
-  return { rev: version, briefing: state.briefing, run, ...(changed ? { state: { ...state.state, rev: version }, members: MEMBERS, mascots: MASCOTS, repos: [], backups: [] } : {}) };
+  return { rev: version, briefing: state.briefing, run, ...(changed ? { state: { ...state.state, rev: version }, members: MEMBERS, repos: [], backups: [] } : {}) };
 }
 async function usage() {
   const row = await read('zincusage_state?select=usage:payload->usage,updated_at'), out = {};

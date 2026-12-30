@@ -53,7 +53,7 @@ test('dependencies, blockers, handoffs, dates and members are checked', () => {
   no(() => go('task.update', { assignee: 'codex' }), /handoff/);
   no(() => go('task.handoff', { to: 'codex' }), /note/);
   go('task.handoff', { to: 'codex', note: 'take over' }); assert.equal(t.assignee, 'codex'); assert.equal(t.handoffs[0].from, 'claude');
-  no(() => go('task.update', { reviewer: 'mantou' }), /not a member/);
+  no(() => go('task.update', { reviewer: 'nobody' }), /not a member/);
   no(() => go('task.update', { due: '2026-02-30' }), /not a date/);
   no(() => go('task.update', { start: '2027-02-02', due: '2027-02-01' }), /after the due/);
   no(() => go('task.note', { text: 'x', seen: 'older' }), /changed somewhere else/);

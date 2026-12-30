@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const { openStore } = require('./store');
 const { createRunner } = require('./runner');
 const { AGENTS, ask } = require('./agents');
-const { MEMBERS, MASCOTS, memberOf } = require('./members');
+const { MEMBERS, memberOf } = require('./members');
 const { findProjects, checkPath, isRepo } = require('./projects');
 const { workPrompt, reviewPrompt } = require('./prompts');
 const { briefing } = require('./briefing');
@@ -71,7 +71,7 @@ function createOffice({ usage, dir = undefined, agents = AGENTS, runner: runnerO
       const s = store.get(), run = runner.live();
       const base = { rev: s.rev, run, freeMb: Math.round(os.freemem() / 1048576), briefing: briefing(s), sync: sync.status({ dir: store.dir, ...syncFiles }) };
       if (q.get('rev') === String(s.rev)) return base;
-      return { ...base, state: s, members: MEMBERS, mascots: MASCOTS, repos: s.projects.filter((p) => p.path && isRepo(p.path)).map((p) => p.id), recovered: store.recovered(), dir: store.dir, demo: Boolean(process.env.ZINC_OFFICE_DIR), backups: store.backups().slice(0, 20) };
+      return { ...base, state: s, members: MEMBERS, repos: s.projects.filter((p) => p.path && isRepo(p.path)).map((p) => p.id), recovered: store.recovered(), dir: store.dir, demo: Boolean(process.env.ZINC_OFFICE_DIR), backups: store.backups().slice(0, 20) };
     },
     usage: async (q) => {
       const [u, t] = await Promise.all([usage(), tools(q.get('fresh') === '1')]);

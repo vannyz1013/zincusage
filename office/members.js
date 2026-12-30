@@ -7,10 +7,6 @@ const MEMBERS = [
   { id: 'codex', name: 'Codex', role: 'Chief Engineer', kind: 'cli', agent: 'codex', does: 'Implementation, testing, review and debugging.' },
   { id: 'gemini', name: 'Gemini', role: 'Head of Research', kind: 'cli', agent: 'gemini', does: 'Research, alternatives and analysis.' },
 ];
-const MASCOTS = [
-  { id: 'yu', name: '鱼小安', kind: 'mascot', does: 'Office mascot. Keeps the plants company; takes no tasks.' },
-  { id: 'mantou', name: '大馒头', kind: 'mascot', does: 'Office mascot. Naps near the kitchen; takes no tasks.' },
-];
 const memberOf = (id) => MEMBERS.find((m) => m.id === id);
 
-module.exports = { MEMBERS, MASCOTS, memberOf };
+module.exports = { MEMBERS, memberOf };

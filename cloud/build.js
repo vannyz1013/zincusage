@@ -54,8 +54,8 @@ if (config.office === true) buildOffice();
 console.log(`${path.join(out, 'index.html')} ${(html.length / 1024).toFixed(0)} KB`);
 
 function buildOffice() {
-  const { MEMBERS, MASCOTS } = require('../office/members');
-  const files = { 'session.js': session, 'source.js': once(text('office-source.js'), "'__MEMBERS__'", JSON.stringify({ members: MEMBERS, mascots: MASCOTS })),
+  const { MEMBERS } = require('../office/members');
+  const files = { 'session.js': session, 'source.js': once(text('office-source.js'), "'__MEMBERS__'", JSON.stringify(MEMBERS)),
     'office.css': `${text('..', 'office', 'page', 'office.css')}${text('office-web.css')}` };
   for (const f of ['app.js', 'dom.js', 'scene.js', 'people.js', 'vendor/three.js']) files[f] = text('..', 'office', 'page', ...f.split('/'));
   // Browsers keep files for 10 minutes. The version in every address keeps a new page from meeting old scripts.

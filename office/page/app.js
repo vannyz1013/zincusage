@@ -10,7 +10,7 @@ const VIEWS = { office: 'Office', board: 'Tasks', briefing: 'Briefing', meetings
 const NOTE = { todo: '#efe6fb', doing: '#cfe5f9', review: '#d9c8fb', blocked: '#f8c9d6' };
 const RUN = { running: 'Running', done: 'Finished', failed: 'Failed', cancelled: 'Stopped by you', interrupted: 'Cut off' };
 
-let S = null, B = null, live = null, people = [], pets = [], repos = [], info = {}, usage = null, usageError = null;
+let S = null, B = null, live = null, people = [], repos = [], info = {}, usage = null, usageError = null;
 let view = 'office', panel = null, scene = null, offline = false, filter = { project: '', member: '' }, dirtyForm = false;
 const saved = (k, v) => { try { if (v === undefined) return localStorage.getItem(`zinc-office-${k}`); localStorage.setItem(`zinc-office-${k}`, v); } catch {} return null; };
 
@@ -47,7 +47,7 @@ function standing() {
 /* ---------- loading ---------- */
 async function load(force) {
   const d = await api(`state${S && !force ? `?rev=${S.rev}` : ''}`), changed = Boolean(d.state), before = JSON.stringify([live && [live.id, live.stage]]);
-  if (d.state) { S = d.state; people = d.members; pets = d.mascots; repos = d.repos; info = { recovered: d.recovered, dir: d.dir, backups: d.backups, demo: d.demo }; standing(); }
+  if (d.state) { S = d.state; people = d.members; repos = d.repos; info = { recovered: d.recovered, dir: d.dir, backups: d.backups, demo: d.demo }; standing(); }
   B = d.briefing; live = d.run; info.freeMb = d.freeMb; info.sync = d.sync; drawSync();
   if (changed || before !== JSON.stringify([live && [live.id, live.stage]])) draw(); else drawLive();
 }
@@ -114,11 +114,11 @@ function drawOffice() {
   $('floors').replaceChildren(...Object.entries(FLOORS).map(([k, t]) => button(t, () => setFloor(k), '', { 'aria-pressed': String(k === floor) })));
   $('zoom').replaceChildren(...(simple ? [] : [button('−', () => scene && scene.zoomBy(0.8), '', { 'aria-label': 'Zoom out' }), button('+', () => scene && scene.zoomBy(1.25), '', { 'aria-label': 'Zoom in' }), button('Reset', () => scene && scene.home(), '')]), button(simple ? '3D office' : 'List', () => { simple = !simple; saved('simple', simple ? '1' : '0'); startScene(); drawOffice(); }, ''));
   $('legend').replaceChildren(el('span', {}, el('i', 'dot run'), 'Real run'), el('span', {}, el('i', 'dot hand'), 'Started, by hand'), el('span', {}, el('i', 'dot idle'), 'Nothing started'));
-  if (simple) { $('simple').replaceChildren(el('div', 'people', ...people.map((m) => el('button', { type: 'button', onclick: () => openPanel({ kind: 'member', id: m.id }) }, el('span', 'row', el('i', `dot ${{ work: 'run', hand: 'hand', idle: 'idle' }[states[m.id]]}`), el('b', {}, m.name)), el('span', 'soft', m.role), el('span', 'soft', statusLine(m)))), ...pets.map((m) => el('button', { type: 'button', onclick: () => openPanel({ kind: 'pet', id: m.id }) }, el('b', {}, m.name), el('span', 'soft', 'Office mascot'))))); return; }
+  if (simple) { $('simple').replaceChildren(el('div', 'people', ...people.map((m) => el('button', { type: 'button', onclick: () => openPanel({ kind: 'member', id: m.id }) }, el('span', 'row', el('i', `dot ${{ work: 'run', hand: 'hand', idle: 'idle' }[states[m.id]]}`), el('b', {}, m.name)), el('span', 'soft', m.role), el('span', 'soft', statusLine(m)))))); return; }
   if (!scene) return;
   scene.states(states);
   scene.wall(S.tasks.filter(isOpen).sort(byRank).map((t) => ({ text: t.title, color: NOTE[t.blocker ? 'blocked' : t.status] })));
-  const want = [...people.map((m) => [m.id, m.name, states[m.id], `${m.name}, ${m.role}. ${statusLine(m)}`]), ...pets.map((m) => [m.id, m.name, null, `${m.name}, office mascot`]), ['wall', 'Project wall', null, 'Project wall: open the tasks'], ['meet', 'Meeting room', null, 'Meeting room: open the meetings']];
+  const want = [...people.map((m) => [m.id, m.name, states[m.id], `${m.name}, ${m.role}. ${statusLine(m)}`]), ['wall', 'Project wall', null, 'Project wall: open the tasks'], ['meet', 'Meeting room', null, 'Meeting room: open the meetings']];
   for (const [id, name, state, title] of want) {
     let b = tags.get(id); if (!b) { b = el('button', { type: 'button', class: 'tag', onclick: () => pick(id) }); tags.set(id, b); $('labels').append(b); }
     const key = `${name}|${state}|${title}`; if (b.dataset.key !== key) { b.dataset.key = key; b.replaceChildren(...(state ? [el('i', `dot ${{ work: 'run', hand: 'hand', idle: 'idle' }[state]}`)] : []), name); b.title = title; b.setAttribute('aria-label', title); }
@@ -131,7 +131,7 @@ function pick(id) {
   if (id === 'lift') return setFloor(floor === 'down' ? 'up' : 'down');
   if (id === 'wall') return go('board');
   if (id === 'meet') return go('meetings');
-  openPanel({ kind: pets.some((p) => p.id === id) ? 'pet' : 'member', id });
+  openPanel({ kind: 'member', id });
 }
 async function startScene() {
   if (simple) { if (scene) scene.show(false); return; }
@@ -182,10 +182,9 @@ const head = (title, sub) => el('div', 'row between', el('div', 'grow', el('h2',
 const sect = (title, ...kids) => el('section', 'sect', title ? el('h3', {}, title) : null, ...kids);
 function drawDrawer() {
   const d = $('drawer'); if (!panel || !S) { d.hidden = true; return; }
-  const kids = { member: memberPanel, pet: petPanel, task: taskPanel, new: newPanel }[panel.kind](); if (!kids) { panel = null; d.hidden = true; return; }
+  const kids = { member: memberPanel, task: taskPanel, new: newPanel }[panel.kind](); if (!kids) { panel = null; d.hidden = true; return; }
   const top = d.scrollTop; d.hidden = false; d.replaceChildren(...kids.filter(Boolean)); d.scrollTop = top; drawLive();
 }
-function petPanel() { const m = pets.find((x) => x.id === panel.id); return [head(m.name, 'Office mascot'), el('p', {}, m.does)]; }
 function newPanel() { return [head('New task'), taskForm({ assignee: panel.assignee, project: filter.project }, 'Create task', async (a) => { const r = await send({ type: 'task.create', ...a }); openPanel({ kind: 'task', id: r.id }); })]; }
 
 function limit(name, w) {

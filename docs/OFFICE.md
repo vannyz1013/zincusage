@@ -15,7 +15,6 @@ accept it or send it back.
 | Claude | CTO | A real run of Claude Code, or by hand |
 | Codex | Chief Engineer | A real run of Codex CLI, or by hand |
 | Gemini | Head of Research | A real run of Antigravity CLI (agy), read-only, or by hand |
-| 鱼小安, 大馒头 | Mascots | They take no tasks |
 
 ## A task, from start to finish
 1. **New task:** say what, for whom, who reviews, when, and which tasks come first.
