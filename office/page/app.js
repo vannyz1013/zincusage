@@ -1,11 +1,12 @@
 // Zinc Office's page. It shows what the records and the usage readings say, and how each fact is known:
 //   "real run" = this office started the program and watched it. "by hand" = Luo recorded it. Nothing else is claimed.
 import { $, el, button, pill, today, day, when, span, ago, copy } from './dom.js';
+import * as source from './source.js';
 
-const KEY = document.querySelector('meta[name=office-key]').content;
+const web = source.web; // the phone page: a snapshot to look at, nothing to change or start
 const STATUS = { todo: 'To do', doing: 'In progress', review: 'In review', accepted: 'Accepted', cancelled: 'Cancelled' };
 const TONE = { todo: '', doing: 'blue', review: 'violet', accepted: 'good', cancelled: '' };
-const VIEWS = { office: 'Office', board: 'Tasks', briefing: 'Briefing', meetings: 'Meetings', records: 'Records' };
+const VIEWS = { office: 'Office', board: 'Tasks', briefing: 'Briefing', meetings: 'Meetings', ...(web ? {} : { records: 'Records' }) };
 const NOTE = { todo: '#efe6fb', doing: '#cfe5f9', review: '#d9c8fb', blocked: '#f8c9d6' };
 const RUN = { running: 'Running', done: 'Finished', failed: 'Failed', cancelled: 'Stopped by you', interrupted: 'Cut off' };
 
@@ -25,17 +26,17 @@ const byRank = (a, b) => RANK[a.priority] - RANK[b.priority] || (a.due || '9').l
 
 async function api(path, body) {
   let res;
-  try { res = await fetch(`api/${path}`, { method: body ? 'POST' : 'GET', headers: { 'X-Office-Key': KEY, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body) }); } catch { setOffline(true); throw new Error('ZincUsage is not running, so nothing was saved. Open it again from the tray icon.'); }
+  try { res = await source.request(path, body); } catch (e) { if (source.signedOut(e)) return new Promise(() => {}); if (e instanceof TypeError || !web) setOffline(true); throw e instanceof TypeError ? new Error(source.lost) : e; }
   setOffline(false);
-  const data = await res.json().catch(() => ({ error: `The answer could not be read (${res.status}).` }));
+  const { status, data } = res;
   if (data.reload) showBanner('ZincUsage was restarted. Reload to go on.', true, button('Reload', () => location.reload()));
-  if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+  if (status !== 200) throw new Error(data.error || `Error ${status}`);
   return data;
 }
 function showBanner(text, bad, ...more) { const b = $('banner'); b.hidden = !text; b.className = bad ? 'bad' : ''; b.replaceChildren(text || '', ...more.filter(Boolean)); }
 function setOffline(on) {
   if (on === offline) return; offline = on; document.body.classList.toggle('offline', on);
-  if (on) showBanner('Not connected. This is the last known state; nothing can be changed until ZincUsage is open again.', true); else standing();
+  if (on) showBanner(source.lost, true); else standing();
 }
 // Things that stay true until dealt with.
 function standing() {
@@ -47,7 +48,7 @@ function standing() {
 async function load(force) {
   const d = await api(`state${S && !force ? `?rev=${S.rev}` : ''}`), changed = Boolean(d.state), before = JSON.stringify([live && [live.id, live.stage]]);
   if (d.state) { S = d.state; people = d.members; pets = d.mascots; repos = d.repos; info = { recovered: d.recovered, dir: d.dir, backups: d.backups, demo: d.demo }; standing(); }
-  B = d.briefing; live = d.run; info.freeMb = d.freeMb;
+  B = d.briefing; live = d.run; info.freeMb = d.freeMb; info.sync = d.sync; drawSync();
   if (changed || before !== JSON.stringify([live && [live.id, live.stage]])) draw(); else drawLive();
 }
 async function loadUsage(fresh) {
@@ -56,21 +57,30 @@ async function loadUsage(fresh) {
 }
 async function send(action) { const r = await api('action', action); dirtyForm = false; await load(true); return r; }
 
+// The phone page always says how old it is. "Offline" covers both a PC that is off and ZincUsage being closed.
+function drawSync() {
+  const s = source.sync(), box = $('sync'); if (!web || !box) return; box.hidden = !s; if (!s) return;
+  box.className = s.online ? 'on' : 'off'; box.replaceChildren(el('i', `dot ${s.online ? 'run' : 'hand'}`), el('span', {}, el('b', {}, s.online ? 'PC connected' : 'PC offline or ZincUsage closed'), ` Last sync ${when(s.at)}, ${ago(Date.now() - Date.parse(s.at))}`));
+}
+const pcOff = () => web && !(source.sync() || {}).online;
+
 /* ---------- what is true about a member ---------- */
 const mine = (id) => S.tasks.filter((t) => isOpen(t) && (t.assignee === id || (t.reviewer === id && t.status === 'review'))).sort(byRank);
 function stateOf(id) {
   if (live && live.by === id) return 'work';
-  return S.tasks.some((t) => t.status === 'doing' && t.assignee === id) ? 'hand' : 'idle';
+  return S.tasks.some((t) => t.status === 'doing' && t.assignee === id && !t.runs.some((r) => r.status === 'running')) ? 'hand' : 'idle';
 }
 function statusLine(m) {
   const s = stateOf(m.id), t = s === 'work' ? taskOf(live.taskId) : S.tasks.find((x) => x.status === 'doing' && x.assignee === m.id);
   if (s === 'work') return `Real run: ${live.kind === 'review' ? 'reviewing' : 'working on'} "${t.title}"`;
   if (s === 'hand') return `Marked as started by hand: "${t.title}"`;
+  const was = S.tasks.find((x) => x.runs.some((r) => r.status === 'running' && r.by === m.id)); if (was) return `At the last sync a real run was going: "${was.title}"`;
   const n = mine(m.id).length; return n ? `${n} open task${n > 1 ? 's' : ''}, none started` : 'No open tasks';
 }
 function connection(m) {
   if (m.kind === 'human') return ['', 'Human owner'];
   if (m.kind === 'manual') return ['amber', 'Not connected: prompts by hand'];
+  if (web) return pcOff() ? ['amber', 'Can\'t be started: your PC is offline'] : ['', 'Works on your PC only'];
   if (!usage) return ['', usageError ? 'Could not check' : 'Checking…'];
   const c = usage[m.agent].cli, u = usage[m.agent].usage, fresh = u && Date.now() / 1000 - u.asOf < 900;
   if (!c.found) return ['rose', 'Disconnected: program not found'];
@@ -191,15 +201,15 @@ function usagePart(m) {
   return sect('Usage', ...[['fiveHour', '5h'], ['weekly', '7d']].filter(([k]) => r[k]).map(([k, l]) => limit(windowName(r[k], l), r[k])),
     u.guard && u.guard.state === 'blocking' ? el('p', {}, pill(`Stopped by the usage guard at ${u.guard.pct}%`, 'rose')) : null,
     el('p', 'soft', `Source: ${r.source}. Read ${ago(Date.now() - r.asOf * 1000)}, ${when(r.asOf * 1000)}.${old ? ' This is an old reading.' : ''}${u.tokensToday != null ? ` Tokens today on this PC: ${u.tokensToday.toLocaleString('en-GB')} (ccusage).` : ''}`),
-    el('div', 'row', button('Refresh usage', async (e) => { e.target.disabled = true; await loadUsage(true); }, 'plain needs')));
+    web ? null : el('div', 'row', button('Refresh usage', async (e) => { e.target.disabled = true; await loadUsage(true); }, 'plain needs')));
 }
 function memberPanel() {
   const m = people.find((x) => x.id === panel.id), [tone, text] = connection(m), list = mine(m.id), cli = usage && m.agent && usage[m.agent].cli;
   const past = S.activity.filter((a) => a.by === m.id).slice(-6).reverse();
   return [head(m.name, m.role), el('div', 'stack tight', el('p', {}, m.does), el('p', {}, pill(text, tone)), cli && cli.found ? el('p', 'soft', `${cli.label}${cli.version ? ` ${cli.version}` : ''}`) : null),
-    sect('Right now', el('p', {}, statusLine(m)), m.kind === 'cli' ? el('p', 'soft', 'Only runs started here are tracked. Sessions you open yourself in a terminal are not seen.') : m.kind === 'manual' ? el('p', 'soft', 'No AI program is linked to Nova. Open a task, copy the prompt into any chat, and bring the result back.') : null, live && live.by === m.id ? liveBox() : null),
+    sect('Right now', el('p', {}, statusLine(m)), m.kind === 'cli' ? el('p', 'soft', web ? 'Only runs started in the office on your PC are tracked.' : 'Only runs started here are tracked. Sessions you open yourself in a terminal are not seen.') : m.kind === 'manual' && !web ? el('p', 'soft', 'No AI program is linked to Nova. Open a task, copy the prompt into any chat, and bring the result back.') : null, live && live.by === m.id ? liveBox() : null),
     m.agent ? usagePart(m) : null,
-    sect('Open tasks', ...(list.length ? list.map((t) => card(t, t.assignee !== m.id ? 'to review' : '')) : [el('p', 'soft', 'None.')]), el('div', 'row', button('New task', () => openPanel({ kind: 'new', assignee: m.id }), 'plain needs'))),
+    sect('Open tasks', ...(list.length ? list.map((t) => card(t, t.assignee !== m.id ? 'to review' : '')) : [el('p', 'soft', 'None.')]), web ? null : el('div', 'row', button('New task', () => openPanel({ kind: 'new', assignee: m.id }), 'plain needs'))),
     past.length ? sect('Recently', history(past)) : null];
 }
 const history = (list) => el('ul', 'log', ...list.map((a) => el('li', {}, el('span', {}, a.text), el('span', 'soft', `${a.title ? `${a.title}. ` : ''}${when(a.at)}, ${a.how === 'cli' ? 'seen by the runner' : a.how === 'office' ? 'office' : 'recorded by hand'}`))));
@@ -214,8 +224,17 @@ const card = (t, extra) => el('button', { type: 'button', class: 'task', onclick
 const how = (r) => (r.how === 'cli' ? pill('Real run', 'good') : pill('By hand', 'amber'));
 
 let doing = null; // which small form is open in the task drawer
+// The phone page's task: states, people and dates. The words stay on the PC.
+function taskSummary(t) {
+  const line = (label, r, extra) => (r ? el('div', 'row', el('b', {}, `${who(r.by).name}'s ${label}`), how(r), extra, el('span', 'soft', `round ${t.round}, ${when(r.at)}`)) : null), res = resultOf(t), rv = reviewOf(t), w = waiting(t);
+  return [head(t.title, projectName(t.project)), el('div', 'row', pill(STATUS[t.status], TONE[t.status]), ...flags(t)), live && live.taskId === t.id ? el('div', 'say live', '') : null,
+    el('table', 'facts', ...[['Assignee', t.assignee ? who(t.assignee).name : 'Nobody yet'], ['Reviewer', t.reviewer ? who(t.reviewer).name : 'None'], ['Start', t.start && day(t.start)], ['Due', t.due && day(t.due)], ['Created', when(t.createdAt)], ['Started', t.startedAt && when(t.startedAt)], ['Accepted', t.acceptance && `${when(t.acceptance.at)}${t.acceptance.reviewed ? '' : ', without a passed review'}`], ['Last change', when(t.updatedAt)]].filter(([, v]) => v).map(([k, v]) => el('tr', {}, el('th', {}, k), el('td', {}, v)))),
+    w.length && isOpen(t) ? sect('Waits for', ...w.map((x) => card(x))) : null, res || rv ? sect('This round', line('result', res), rv ? line('review', rv, pill(rv.verdict === 'pass' ? 'Passed' : 'Changes needed', rv.verdict === 'pass' ? 'good' : 'amber')) : null) : null,
+    el('p', 'soft', `Details, results and notes stay on your PC. ${isOpen(t) ? `Runs and decisions are made there too${pcOff() ? ', and it is offline now' : ''}.` : ''}`)];
+}
 function taskPanel() {
   const t = taskOf(panel.id); if (!t) return null;
+  if (web) return taskSummary(t);
   if (doing && doing.id !== t.id) doing = null;
   const act = (type, more = {}) => send({ type, id: t.id, seen: t.updatedAt, ...more }), step = (name) => { doing = doing && doing.name === name ? null : { id: t.id, name }; dirtyForm = false; drawDrawer(); const f = $('drawer').querySelector('form :is(input,textarea,select)'); if (f) f.focus(); };
   const done = async (type, more) => { await act(type, more); doing = null; drawDrawer(); };
@@ -306,9 +325,9 @@ function liveBox() { return el('div', 'say live', ''); }
 function drawLive() {
   for (const box of document.querySelectorAll('.live')) {
     if (!live) { box.textContent = 'The run has ended.'; continue; }
-    if (box.dataset.run !== live.id) { box.dataset.run = live.id; const id = live.id; box.style.whiteSpace = 'normal'; box.replaceChildren(el('div', 'stack tight', el('div', 'row between', el('b', 'title'), button('Stop', async (e) => { e.target.disabled = true; try { await api('stop', { id }); } catch (x) { e.target.textContent = x.message; } load().catch(() => {}); }, 'plain danger needs')), el('div', 'lines soft'))); }
+    if (box.dataset.run !== live.id) { box.dataset.run = live.id; const id = live.id; box.style.whiteSpace = 'normal'; box.replaceChildren(el('div', 'stack tight', el('div', 'row between', el('b', 'title'), web ? null : button('Stop', async (e) => { e.target.disabled = true; try { await api('stop', { id }); } catch (x) { e.target.textContent = x.message; } load().catch(() => {}); }, 'plain danger needs')), el('div', 'lines soft'))); }
     box.querySelector('.title').textContent = `${who(live.by).name}: ${live.stage}, ${span(Date.now() - live.startedAt)}`;
-    box.querySelector('.lines').replaceChildren(...(live.lines.length ? live.lines.slice(-6).map((l) => el('p', { style: 'overflow-wrap:anywhere' }, l.text)) : [el('p', {}, 'No output yet.')]));
+    box.querySelector('.lines').replaceChildren(...(live.lines.length ? live.lines.slice(-6).map((l) => el('p', { style: 'overflow-wrap:anywhere' }, l.text)) : [el('p', {}, web ? 'Its output is on your PC.' : 'No output yet.')]));
   }
 }
 
@@ -322,10 +341,10 @@ function boardView() {
   const m = select('member', staff('Everyone'), filter.member); m.setAttribute('aria-label', 'Member'); m.style.width = 'auto'; m.onchange = () => { filter.member = m.value; draw(); };
   const cols = ['todo', 'doing', 'review', 'accepted'].map((s) => { const ts = list.filter((t) => t.status === s); if (s === 'accepted') ts.sort((a, b) => b.acceptedAt.localeCompare(a.acceptedAt)); return el('div', 'col', el('h3', {}, `${STATUS[s]} (${ts.length})`), ...(ts.length ? ts.slice(0, s === 'accepted' ? 12 : 200).map((t) => card(t)) : [el('p', 'soft', 'Nothing here.')])); });
   const gone = list.filter((t) => t.status === 'cancelled');
-  return [title('Project wall', m, button('New task', () => openPanel({ kind: 'new', assignee: filter.member || null }), 'main needs')), wall, S.tasks.length ? el('div', 'board', ...cols) : el('p', 'empty', 'No tasks yet. Create one here, or click a member in the office.'), gone.length ? folded(`Cancelled (${gone.length})`, el('div', 'stack tight', ...gone.map((t) => card(t)))) : null].filter(Boolean);
+  return [title('Project wall', m, web ? null : button('New task', () => openPanel({ kind: 'new', assignee: filter.member || null }), 'main needs')), wall, S.tasks.length ? el('div', 'board', ...cols) : el('p', 'empty', web ? 'No tasks yet.' : 'No tasks yet. Create one here, or click a member in the office.'), S.older ? el('p', 'soft', `${S.older} older accepted task${S.older > 1 ? 's are' : ' is'} only on your PC and not counted here.`) : null, gone.length ? folded(`Cancelled (${gone.length})`, el('div', 'stack tight', ...gone.map((t) => card(t)))) : null].filter(Boolean);
 }
 function briefingText() {
-  const line = (label, ids) => (ids.length ? `${label}:\n${ids.map((id) => { const t = taskOf(id); return `- ${t.title} (${projectName(t.project)}, ${t.assignee ? who(t.assignee).name : 'unassigned'}${t.due ? `, due ${t.due}` : ''}${t.blocker ? `, blocked: ${t.blocker.reason}` : ''})`; }).join('\n')}` : null);
+  const line = (label, ids) => (ids.length ? `${label}:\n${ids.map((id) => { const t = taskOf(id); return `- ${t.title} (${projectName(t.project)}, ${t.assignee ? who(t.assignee).name : 'unassigned'}${t.due ? `, due ${t.due}` : ''}${t.blocker ? `, blocked${t.blocker.reason ? `: ${t.blocker.reason}` : ''}` : ''})`; }).join('\n')}` : null);
   return [`You are Nova, COO of Luo's small company. This is the office's own record for ${B.day}. Suggest today's order of work, what Luo has to decide, and what to move. Use only what is listed; ask if something is missing.`, line('Waiting for Luo\'s decision', B.decide), line('Waiting for a review', B.review), line('Blocked', B.blocked), line('Overdue', B.overdue), line('Due within 3 days', B.due), line('Ready to start', B.next), line('Accepted in the last 24 hours', B.accepted)].filter(Boolean).join('\n\n');
 }
 function briefingView() {
@@ -335,7 +354,7 @@ function briefingView() {
   return [title(`Briefing for ${day(B.day)}`, button('Copy for Nova', (e) => copy(briefingText(), e.target))), el('p', { style: 'font-size:19px;font-weight:600' }, say),
     el('div', 'grid', part('Your decision', B.decide, 'Nothing is waiting for you.'), part('Waiting for a review', B.review, 'None.'), part('Blocked', B.blocked, 'None.'), part('Overdue', B.overdue, 'None.'), part('Due within 3 days', B.due, 'None.'), part('Ready to start', B.next, 'None.'), part('Accepted in the last 24 hours', B.accepted, 'None.'),
       el('section', 'card stack', el('h3', {}, 'Plans and real runs'), ...quota, el('p', 'soft', `Real runs in the last 24 hours: ${r.done} finished, ${r.failed} failed, ${r.stopped} stopped.`))),
-    el('p', 'soft', `Counted from the office's records at ${when(B.at)}. No AI wrote this.`)];
+    el('p', 'soft', `Counted from the office's records ${web ? 'on your PC ' : ''}at ${when(B.at)}.${web && B.day !== today() ? ' That was another day, so due dates may have passed since.' : ''} No AI wrote this.`)];
 }
 let proposing = false, deciding = null;
 function meetingsView() {
@@ -343,9 +362,16 @@ function meetingsView() {
     await send({ type: 'meeting.propose', title: val(x, 'title'), agenda: val(x, 'agenda'), when: val(x, 'when'), taskId: val(x, 'taskId') || null, attendees: [...x.querySelectorAll('[name=who]:checked')].map((i) => i.value) }); proposing = false; draw(); })) : null;
   const item = (m) => { const bad = wrong(), decide = (status) => button({ confirmed: 'Confirm', declined: 'Decline' }[status], async (e) => { e.target.disabled = true; try { await send({ type: 'meeting.decide', id: m.id, status }); } catch (x) { bad.textContent = x.message; e.target.disabled = false; } }, 'plain needs');
     return el('section', 'card stack tight', el('div', 'row between', el('h3', {}, m.title), pill({ proposed: 'Proposed', confirmed: 'Confirmed', declined: 'Declined', held: 'Held' }[m.status], { proposed: 'violet', confirmed: 'blue', held: 'good' }[m.status])), el('p', 'soft', [m.when ? when(m.when) : 'No time set', m.attendees.map((i) => who(i).name).join(', ')].join(' · ')), m.agenda ? el('p', { style: 'white-space:pre-wrap' }, m.agenda) : null, m.taskId && taskOf(m.taskId) ? card(taskOf(m.taskId)) : null, m.outcome ? el('div', 'say', m.outcome) : null,
-      ['proposed', 'confirmed'].includes(m.status) ? el('div', 'row', m.status === 'proposed' ? decide('confirmed') : null, decide('declined'), button('Record what was decided', () => { deciding = deciding === m.id ? null : m.id; dirtyForm = false; draw(); }, 'plain needs')) : null, bad, deciding === m.id ? form([field('What was decided?', area('outcome', '', { required: true }))], 'Save', async (x) => { await send({ type: 'meeting.decide', id: m.id, status: 'held', outcome: val(x, 'outcome') }); deciding = null; draw(); }) : null); };
+      !web && ['proposed', 'confirmed'].includes(m.status) ? el('div', 'row', m.status === 'proposed' ? decide('confirmed') : null, decide('declined'), button('Record what was decided', () => { deciding = deciding === m.id ? null : m.id; dirtyForm = false; draw(); }, 'plain needs')) : null, bad, deciding === m.id ? form([field('What was decided?', area('outcome', '', { required: true }))], 'Save', async (x) => { await send({ type: 'meeting.decide', id: m.id, status: 'held', outcome: val(x, 'outcome') }); deciding = null; draw(); }) : null); };
   const list = [...S.meetings].sort((a, b) => ['proposed', 'confirmed'].includes(b.status) - ['proposed', 'confirmed'].includes(a.status) || b.updatedAt.localeCompare(a.updatedAt));
-  return [title('Meetings', button(proposing ? 'Close' : 'Propose a meeting', () => { proposing = !proposing; dirtyForm = false; draw(); }, proposing ? 'plain' : 'main needs')), el('p', 'soft', 'Proposals and notes only. No calendar is changed and no AI is called.'), f, list.length ? el('div', 'grid', ...list.map(item)) : proposing ? null : el('p', 'empty', 'No meetings yet.')].filter(Boolean);
+  return [title('Meetings', web ? null : button(proposing ? 'Close' : 'Propose a meeting', () => { proposing = !proposing; dirtyForm = false; draw(); }, proposing ? 'plain' : 'main needs')), el('p', 'soft', web ? 'Agendas and decisions stay on your PC.' : 'Proposals and notes only. No calendar is changed and no AI is called.'), f, list.length ? el('div', 'grid', ...list.map(item)) : proposing ? null : el('p', 'empty', 'No meetings yet.')].filter(Boolean);
+}
+function phoneCard() {
+  const y = info.sync || {}, bad = wrong(), box = el('div', 'stack tight'), set = (on) => async (e) => { e.target.disabled = true; try { await api('sync', { on, confirm: true }); await load(true); } catch (x) { bad.textContent = x.message; e.target.disabled = false; } };
+  const what = 'It gets titles, projects, members, states, dates, meeting titles and the briefing. Never details, notes, reasons, results, reviews\' text, prompts, files or folders.';
+  const kids = !y.available ? [el('p', 'soft', 'Off. Nothing leaves this PC. The phone page isn\'t set up for the office yet.')] : y.on ? [el('p', {}, pill('On', 'good'), ` ${y.ok ? `Last sent ${ago(Date.now() - y.ok)}.` : 'Nothing sent yet; it takes about a minute.'}`), y.error ? el('p', 'wrong', `Last problem: ${y.error}`) : null, el('p', 'soft', `${what} Sent while the ZincUsage widget runs.`), el('div', 'row', button('Switch off and remove it there', set(false), 'plain danger needs'))]
+    : [el('p', {}, pill(y.clearing ? 'Off, removing the copy' : 'Off')), y.clearing && y.error ? el('p', 'wrong', `Not removed yet: ${y.error}`) : null, el('p', 'soft', `See this office on your phone, read-only, with your ZincLog sign-in. ${what}`), y.connected ? el('div', 'row', button('Switch on', set(true), 'main needs')) : el('p', 'soft', 'First connect this PC: tray menu, Phone page.')];
+  return el('section', 'card stack', el('h3', {}, 'Phone page'), ...kids, el('div', 'row', button('Show exactly what is sent', async (e) => { e.target.disabled = true; try { box.replaceChildren(el('div', 'say code', JSON.stringify(await api('snapshot'), null, 1))); } catch (x) { bad.textContent = x.message; } e.target.disabled = false; })), box, bad);
 }
 let shown = 40;
 function recordsView() {
@@ -355,19 +381,20 @@ function recordsView() {
   const save = async (e) => { try { const d = await api('export'), a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' })), download: `zinc-office-${today()}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } catch (x) { e.target.textContent = x.message; } };
   const log = [...S.activity].reverse();
   return [title('Records'), el('div', 'grid',
-    el('section', 'card stack', el('h3', {}, 'Backup'), el('p', 'soft', `Everything stays on this PC, in ${info.dir}. It is separate from your usage numbers and ZincLog, and nothing is sent to the phone page.`), el('div', 'row', button('Save a backup file', save, 'main needs')), el('p', 'soft', info.backups.length ? `Automatic copies: ${info.backups.length}, newest from ${when(info.backups[0].at)}.` : 'The first automatic copy is made with the next change.'), field('Restore from a file', file), say, el('div', 'row', go2), bad),
-    el('section', 'card stack', el('h3', {}, 'Projects'), ...S.projects.map((p) => el('div', 'stack tight', el('b', {}, p.name), el('span', { class: 'soft', style: 'overflow-wrap:anywhere' }, !p.path ? 'No folder: prompts by hand, or runs without files' : repos.includes(p.id) ? p.path : `${p.path} (not a Git repository, so no runs)`))), folded('Add a project', form([field('Name', input('name', '', { required: true })), field('Folder (optional, a Git repository)', input('path'))], 'Add', (f) => send({ type: 'project.add', name: val(f, 'name'), path: val(f, 'path') }).then(() => draw()))))),
+    el('section', 'card stack', el('h3', {}, 'Backup'), el('p', 'soft', `Everything stays on this PC, in ${info.dir}. It is separate from your usage numbers and ZincLog.`), el('div', 'row', button('Save a backup file', save, 'main needs')), el('p', 'soft', info.backups.length ? `Automatic copies: ${info.backups.length}, newest from ${when(info.backups[0].at)}.` : 'The first automatic copy is made with the next change.'), field('Restore from a file', file), say, el('div', 'row', go2), bad),
+    phoneCard(), el('section', 'card stack', el('h3', {}, 'Projects'), ...S.projects.map((p) => el('div', 'stack tight', el('b', {}, p.name), el('span', { class: 'soft', style: 'overflow-wrap:anywhere' }, !p.path ? 'No folder: prompts by hand, or runs without files' : repos.includes(p.id) ? p.path : `${p.path} (not a Git repository, so no runs)`))), folded('Add a project', form([field('Name', input('name', '', { required: true })), field('Folder (optional, a Git repository)', input('path'))], 'Add', (f) => send({ type: 'project.add', name: val(f, 'name'), path: val(f, 'path') }).then(() => draw()))))),
     el('section', 'card stack', el('h3', {}, `Activity (${log.length})`), log.length ? history(log.slice(0, shown)) : el('p', 'soft', 'Nothing yet.'), log.length > shown ? el('div', 'row', button('Show more', () => { shown += 100; draw(); })) : null)];
 }
 
 /* ---------- running ---------- */
 let timer = null;
-function poll() { clearTimeout(timer); timer = setTimeout(async () => { try { await load(); } catch {} poll(); }, live ? 2000 : 12000); }
+function poll() { clearTimeout(timer); timer = setTimeout(async () => { try { if (!(web && document.hidden)) { const first = !S; await load(); if (first) { standing(); startScene(); loadUsage(); } } } catch (e) { if (web) { showBanner(e.message, offline); drawSync(); } } poll(); }, web ? 60000 : live ? 2000 : 12000); }
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel) closePanel(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && S) { load().catch(() => {}); loadUsage(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S) { drawSync(); load().catch(() => {}); loadUsage(); } });
 setNight(night);
-(async () => {
-  try { await load(); } catch (e) { showBanner(e.message, true); }
+source.start(async () => {
+  try { await load(); } catch (e) { showBanner(e.message, !web); }
   if (S) { startScene(); loadUsage(); }
   poll(); setInterval(() => { if (!document.hidden && S) loadUsage(); }, 60000);
-})();
+  if (web) setInterval(() => { if (!document.hidden) { drawSync(); if (S && pcOff() && live) { live = null; draw(); } } }, 30000);
+});

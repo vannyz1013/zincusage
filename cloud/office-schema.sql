@@ -1,52 +1,44 @@
--- PROPOSAL, NOT APPLIED. Zinc Office on the phone page, read-only. Do not run this without Luo's separate approval:
--- it adds to the Supabase project ZincUsage shares with ZincLog. Nothing in the app calls it yet.
---   Same sign-in and same pattern as schema.sql, but its own table, key and functions, so it can't touch usage or
---   ZincLog rows. The phone can only read; accepting work stays on the PC. Undo: office-schema.down.sql.
+-- Zinc Office on the phone page: one row per person, the last snapshot their PC sent. Read-only for the page.
+-- Run once in the Supabase SQL Editor, after schema.sql. All or nothing. Undo: office-schema.down.sql.
+--   Adds one table, one policy and one function. Changes no ZincUsage or ZincLog object.
+--   The PC uses the key it already has for its usage numbers; that key is only looked up, never copied here.
 begin;
+set local lock_timeout = '5s'; -- the link to auth.users needs a short lock; give up instead of holding up sign-ins
 
 create table public.zincoffice_state (
   user_id    uuid primary key references auth.users (id) on delete cascade,
-  key_hash   text not null unique check (key_hash ~ '^[0-9a-f]{64}$'),
-  payload    jsonb check (payload is null or (jsonb_typeof(payload) = 'object' and pg_column_size(payload) <= 196608)),
-  updated_at timestamptz
+  payload    jsonb not null check (jsonb_typeof(payload) = 'object' and pg_column_size(payload) <= 196608),
+  updated_at timestamptz not null
 );
-comment on table public.zincoffice_state is 'Zinc Office: a read-only copy of the owner''s open tasks. Read by the owner only; written only by the functions below.';
+comment on table public.zincoffice_state is 'Zinc Office: last snapshot from the owner''s PC. Read by the owner only; written only by zincoffice_push.';
 
 alter table public.zincoffice_state enable row level security;
 revoke all on public.zincoffice_state from public, anon, authenticated;
-grant select (user_id, payload, updated_at) on public.zincoffice_state to authenticated; -- never key_hash
+grant select on public.zincoffice_state to authenticated;
 create policy zincoffice_state_own on public.zincoffice_state for select to authenticated
   using (user_id = (select auth.uid()));
 
-create function public.zincoffice_connect(p_key_hash text) returns void
-language plpgsql security definer set search_path = '' as $$
-begin
-  if auth.uid() is null then raise exception 'not signed in' using errcode = '42501'; end if;
-  insert into public.zincoffice_state (user_id, key_hash) values (auth.uid(), p_key_hash)
-  on conflict (user_id) do update set key_hash = excluded.key_hash;
-end $$;
-
-create function public.zincoffice_disconnect() returns void
-language sql security definer set search_path = '' as $$
-  delete from public.zincoffice_state where user_id = auth.uid();
-$$;
-
-create function public.zincoffice_push(p_key text, p_payload jsonb) returns boolean
+-- The PC sends a snapshot, or null to remove it. Answers: unknown (not a connected PC), wait (less than a minute
+-- since the last one, nothing stored), stored, cleared.
+create function public.zincoffice_push(p_key text, p_payload jsonb) returns text
 language plpgsql security definer set search_path = '' as $$
 declare v_user uuid;
 begin
-  if p_key is null or p_key !~ '^[0-9a-f]{64}$' then return false; end if;
-  select user_id into v_user from public.zincoffice_state
+  if p_key is null or p_key !~ '^[0-9a-f]{64}$' then return 'unknown'; end if;
+  select user_id into v_user from public.zincusage_state
     where key_hash = encode(sha256(convert_to(p_key, 'UTF8')), 'hex');
-  if v_user is null then return false; end if;
-  update public.zincoffice_state set payload = p_payload, updated_at = now()
-    where user_id = v_user and (updated_at is null or updated_at < now() - interval '1 minute');
-  return true;
+  if v_user is null then return 'unknown'; end if;
+  if p_payload is null then
+    delete from public.zincoffice_state where user_id = v_user;
+    return 'cleared';
+  end if;
+  insert into public.zincoffice_state as s (user_id, payload, updated_at) values (v_user, p_payload, now())
+    on conflict (user_id) do update set payload = excluded.payload, updated_at = excluded.updated_at
+    where s.updated_at < now() - interval '1 minute';
+  return case when found then 'stored' else 'wait' end;
 end $$;
 
-revoke all on function public.zincoffice_connect(text), public.zincoffice_disconnect(), public.zincoffice_push(text, jsonb)
-  from public, anon, authenticated;
-grant execute on function public.zincoffice_connect(text), public.zincoffice_disconnect() to authenticated;
+revoke all on function public.zincoffice_push(text, jsonb) from public, anon, authenticated;
 grant execute on function public.zincoffice_push(text, jsonb) to anon;
 
 commit;

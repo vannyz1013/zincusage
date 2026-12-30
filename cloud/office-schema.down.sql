@@ -1,5 +1,6 @@
--- Removes everything office-schema.sql made, and nothing else.
+-- Removes everything office-schema.sql added (and the snapshots in it). The records on the PC are not affected.
 begin;
-drop function if exists public.zincoffice_push(text, jsonb), public.zincoffice_connect(text), public.zincoffice_disconnect();
-drop table if exists public.zincoffice_state;
+set local lock_timeout = '5s';
+drop function public.zincoffice_push(text, jsonb);
+drop table public.zincoffice_state;
 commit;

@@ -13,6 +13,7 @@ const { accountSince } = require('./lib/account');
 const { refreshPlans } = require('./lib/plans');
 const { seedFor } = require('./lib/billing');
 const { push } = require('./cloud/push');
+const { pushOffice } = require('./cloud/office-push');
 const { allGuardStatus, geminiUsage } = require('./usage-guard');
 
 async function collect(fresh = false) {
@@ -45,6 +46,7 @@ module.exports = { collect };
 if (require.main === module) {
   collect(process.argv.includes('fresh')).then(async (data) => {
     process.stdout.write(JSON.stringify(data));
-    await push(data, readHistory()); // the phone page, if this PC is connected (cloud/)
+    // The phone page, if this PC is connected (cloud/). The office only if that was switched on.
+    await Promise.all([push(data, readHistory()), pushOffice()]);
   });
 }

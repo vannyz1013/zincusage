@@ -2,5 +2,6 @@
   "url": "https://YOUR-PROJECT.supabase.co",
   "anonKey": "sb_publishable_... (never a secret key)",
   "page": "https://YOU.github.io/YOUR-REPO/",
-  "live": false
+  "live": false,
+  "office": false
 }

@@ -12,7 +12,7 @@ const asOf = Date.now() / 1000;
 const usage = async () => ({ claude: { fiveHour: { pct: 40, resetsAt: asOf + 3600 }, weekly: null, plan: 'max', asOf }, codex: null, gemini: null, guard: {}, tokens: { claude: { total: 12 } } });
 
 test('the office over HTTP', async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zinc-api-')), office = createOffice({ usage, dir, agents: fakes, runner: { freeMb: () => 8000 } });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zinc-api-')), office = createOffice({ usage, dir, agents: fakes, runner: { freeMb: () => 8000 }, syncFiles: { configFile: path.join(dir, 'c.json'), keyFile: path.join(dir, 'k.json') } });
   const server = http.createServer((q, s) => office.handle(q, s, new URL(q.url, 'http://127.0.0.1'))); await new Promise((r) => server.listen(0, '127.0.0.1', r)); const base = `http://127.0.0.1:${server.address().port}`;
   t.after(() => { server.close(); server.closeAllConnections(); office.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); });
   const html = await fetch(`${base}/office/`), page = await html.text(), key = /name="office-key" content="([0-9a-f]{64})"/.exec(page)[1], H = { 'X-Office-Key': key, 'Content-Type': 'application/json' };
@@ -32,6 +32,13 @@ test('the office over HTTP', async (t) => {
   });
   await t.test('usage says where it came from and when; missing readings stay missing', async () => {
     const u = await (await fetch(`${base}/office/api/usage`, { headers: H })).json(); assert.equal(u.claude.usage.asOf, asOf); assert.ok(u.claude.usage.source); assert.equal(u.codex.usage, null); assert.equal(u.gemini.usage, null); assert.equal(u.claude.cli.signedIn, true); assert.equal(u.codex.tokensToday, null);
+  });
+  await t.test('the phone page: off at first, needs a connected PC and a yes, and shows what would go', async () => {
+    const get = async (c) => (await fetch(`${base}/office/api/${c}`, { headers: H })).json(), files = (c, k) => { fs.writeFileSync(path.join(dir, 'c.json'), JSON.stringify(c)); fs.writeFileSync(path.join(dir, 'k.json'), JSON.stringify(k)); };
+    assert.equal((await post('sync', { on: true, confirm: true }, { 'Content-Type': 'application/json' }))[0], 403); assert.equal((await fetch(`${base}/office/api/snapshot`)).status, 403);
+    files({}, { key: 'k', ok: 1 }); assert.equal((await post('sync', { on: true, confirm: true }))[0], 409); files({ office: true }, {}); assert.equal((await post('sync', { on: true, confirm: true }))[0], 409);
+    files({ office: true }, { key: 'k', ok: 1 }); assert.equal((await post('sync', { on: true }))[0], 409); assert.equal((await get('state')).sync.on, false); assert.equal((await post('sync', { on: true, confirm: true }))[0], 200); const s = await get('state'); assert.equal(s.sync.on, true); assert.doesNotMatch(JSON.stringify(s.sync), /"k"/);
+    assert.equal((await post('sync', { on: false }))[0], 200); assert.deepEqual([(await get('state')).sync.on, (await get('state')).sync.clearing], [false, true]); assert.equal((await get('snapshot')).tasks[0].title, 'x');
   });
   await t.test('dispatch, export and restore work', async () => {
     const id = office.store.get().tasks[0].id; const [pc, pre] = await post('preflight', { taskId: id, extra: '改'.repeat(9000) }); assert.equal(pc, 200); assert.match(pre.prompt, /改{9000}/); assert.equal(office.store.get().tasks[0].runs.length, 0);

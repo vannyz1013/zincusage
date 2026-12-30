@@ -55,8 +55,8 @@ Everything is in `%LOCALAPPDATA%\ZincOffice`, apart from your usage numbers and 
 If `office.json` is ever damaged, it is kept aside and the newest good backup is used, and the page says so.
 
 ## Known limits
-- **Only on this PC.** The phone page doesn't show the office. `cloud/office-schema.sql` is a proposal for that; it is not
-  applied and nothing uses it.
+- **You can only work in it on this PC.** The phone page can show a read-only copy once that is set up and switched on:
+  [OFFICE-PHONE.md](OFFICE-PHONE.md).
 - Codex's read-only sandbox can read other files on this PC, though not change them. Claude's file tools stay in the copy.
 - The copy has no installed packages, so an AI often can't run a project's tests. It is told to say so.
 - If ZincUsage is killed from Task Manager during a run, the AI program may keep going until it ends. The run is then marked

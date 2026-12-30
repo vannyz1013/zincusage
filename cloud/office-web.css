@@ -1,0 +1,8 @@
+
+/* Phone page only: the sign-in form, and room for the iPhone's notch and home bar. */
+.gate { max-width:420px; width:calc(100% - 32px); margin:32px auto; }
+body.signedout main, body.signedout #nav, body.signedout #sync, body.signedout #banner { display:none; }
+#top, #sync, #banner { padding-left:max(20px,env(safe-area-inset-left)); padding-right:max(20px,env(safe-area-inset-right)); }
+#top { padding-top:max(10px,env(safe-area-inset-top)); }
+@media (max-width:760px) { #top, #sync, #banner { padding-left:max(14px,env(safe-area-inset-left)); padding-right:max(14px,env(safe-area-inset-right)); } #top .quiet { padding:11px 9px; } }
+@media (max-height:480px) { #legend { display:none; } #top { padding-top:max(4px,env(safe-area-inset-top)); padding-bottom:4px; } }

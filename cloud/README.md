@@ -18,12 +18,15 @@ just the contents of `cloud/dist`.
 | `schema.sql` / `schema.down.sql` | One table and three functions in the Supabase project / their removal |
 | `push.js` | Sends the numbers every 5 minutes, once connected (called by `usage-json.js`) |
 | `connect.js` | Makes this PC's key and opens the page to register its hash |
-| `page.js`, `build.js` | Sign-in part; builds `dist/index.html` from `dashboard.html` |
-| `office-schema.sql` / `office-schema.down.sql` | **A proposal, not applied and not used:** a read-only copy of Zinc Office for the phone |
+| `page.js`, `build.js` | Connects and loads the numbers; builds `dist/index.html` from `dashboard.html` |
+| `session.js` | Sign-in, shared by both pages |
+| `office-schema.sql` / `office-schema.down.sql` / `office-verify.sql` | Optional: Zinc Office, read-only, on the phone page / its removal / a check that only reads. See [docs/OFFICE-PHONE.md](../docs/OFFICE-PHONE.md) |
+| `office-push.js`, `office-source.js`, `office-web.css` | Send the office snapshot, if switched on / read it on the page / its phone layout |
 | `icons/` | Home-screen icons: `brand-assets/zincusage-icon.svg` as square PNGs |
-| `config.json` | Public values only: project URL, publishable key, page address, `live` |
+| `config.json` | Public values only: project URL, publishable key, page address, `live`, `office` |
 
 Sent: usage %, reset times, forecasts, plan and Spotify dates, 7 days of % history.
+The office only if you switch it on; what it sends is listed in OFFICE-PHONE.md.
 Never sent: AI login tokens, email, prices, plan names, stop summaries.
 
 ## Cost: RM0

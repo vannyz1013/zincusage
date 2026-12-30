@@ -13,10 +13,11 @@ const { MEMBERS, MASCOTS, memberOf } = require('./members');
 const { findProjects, checkPath, isRepo } = require('./projects');
 const { workPrompt, reviewPrompt } = require('./prompts');
 const { briefing } = require('./briefing');
+const sync = require('../cloud/office-push');
 const { Refused, refuse, lastResult } = require('./rules');
 
 const PAGE = path.join(__dirname, 'page');
-const FILES = { 'office.css': 'text/css', 'app.js': 'text/javascript', 'dom.js': 'text/javascript', 'scene.js': 'text/javascript', 'people.js': 'text/javascript', 'vendor/three.js': 'text/javascript' };
+const FILES = { 'office.css': 'text/css', 'app.js': 'text/javascript', 'dom.js': 'text/javascript', 'source.js': 'text/javascript', 'scene.js': 'text/javascript', 'people.js': 'text/javascript', 'vendor/three.js': 'text/javascript' };
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const BODY_MAX = 1024 * 1024;
 const RESTORE_MAX = 64 * 1024 * 1024;
@@ -44,7 +45,7 @@ function sourceOf(agent, u) {
   return agent === 'claude' ? 'Claude Code\'s status line on this PC' : 'Codex\'s session files on this PC';
 }
 
-function createOffice({ usage, dir = undefined, agents = AGENTS, runner: runnerOptions = {} }) {
+function createOffice({ usage, dir = undefined, agents = AGENTS, runner: runnerOptions = {}, syncFiles = {} }) {
   const store = openStore({ dir, seed: findProjects });
   const guard = async (agent) => ((await usage()).guard || {})[agent] || null;
   const runner = createRunner({ store, agents, guard, ...runnerOptions });
@@ -68,7 +69,7 @@ function createOffice({ usage, dir = undefined, agents = AGENTS, runner: runnerO
   const GET = {
     state: (q) => {
       const s = store.get(), run = runner.live();
-      const base = { rev: s.rev, run, freeMb: Math.round(os.freemem() / 1048576), briefing: briefing(s) };
+      const base = { rev: s.rev, run, freeMb: Math.round(os.freemem() / 1048576), briefing: briefing(s), sync: sync.status({ dir: store.dir, ...syncFiles }) };
       if (q.get('rev') === String(s.rev)) return base;
       return { ...base, state: s, members: MEMBERS, mascots: MASCOTS, repos: s.projects.filter((p) => p.path && isRepo(p.path)).map((p) => p.id), recovered: store.recovered(), dir: store.dir, demo: Boolean(process.env.ZINC_OFFICE_DIR), backups: store.backups().slice(0, 20) };
     },
@@ -94,6 +95,7 @@ function createOffice({ usage, dir = undefined, agents = AGENTS, runner: runnerO
     },
     run: (q) => { if (!store.get().tasks.some((t) => t.runs.some((r) => r.id === q.get('id')))) refuse('That run does not exist.'); return runner.files(q.get('id')); },
     export: () => store.get(),
+    snapshot: () => sync.snapshot(store.get()), // exactly what the phone page would get
   };
   const POST = {
     action: (b) => {
@@ -106,6 +108,13 @@ function createOffice({ usage, dir = undefined, agents = AGENTS, runner: runnerO
     // Changes nothing: it is a POST because the extra instructions can be too long for an address.
     preflight: async (b) => { const { before, cmd, repo, ...rest } = await runner.preflight({ taskId: b.taskId, kind: b.kind, mode: b.mode, extra: b.extra }); return rest; },
     dispatch: async (b) => ({ id: await runner.start({ taskId: b.taskId, kind: b.kind, mode: b.mode, extra: b.extra, confirm: b.confirm, approved: b.approved }) }),
+    sync: (b) => {
+      const s = sync.status({ dir: store.dir, ...syncFiles });
+      if (b.on === true && !(s.available && s.connected)) refuse('Connect this PC first: tray menu, Phone page.');
+      if (b.on === true && b.confirm !== true) refuse('Sending needs your confirmation.');
+      sync.setSync(b.on === true, store.dir);
+      return {};
+    },
     stop: (b) => { runner.stop(b.id); return {}; },
     restore: (b) => {
       if (runner.busy()) refuse('An AI is working right now. Restore when it has finished.');
