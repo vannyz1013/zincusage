@@ -3,7 +3,7 @@
 // knows no address on the PC. cloud/build.js puts it in the place of office/page/source.js and fills in the members.
 export const web = true;
 export const lost = 'No connection to the internet. This is what was loaded last.';
-const { members: MEMBERS, mascots: MASCOTS } = {"members":[{"id":"luo","name":"Luo","role":"CEO / Founder","kind":"human","agent":null,"does":"Final decisions and acceptance."},{"id":"nova","name":"Nova","role":"COO / Chief of Staff","kind":"manual","agent":null,"does":"Coordination, planning, university and personal tasks."},{"id":"claude","name":"Claude","role":"CTO","kind":"cli","agent":"claude","does":"Architecture and development."},{"id":"codex","name":"Codex","role":"Chief Engineer","kind":"cli","agent":"codex","does":"Implementation, testing, review and debugging."},{"id":"gemini","name":"Gemini","role":"Head of Research","kind":"cli","agent":"gemini","does":"Research, alternatives and analysis."}],"mascots":[{"id":"yu","name":"鱼小安","kind":"mascot","does":"Office mascot. Keeps the plants company; takes no tasks."},{"id":"mantou","name":"大馒头","kind":"mascot","does":"Office mascot. Naps near the kitchen; takes no tasks."}]};
+const MEMBERS = [{"id":"luo","name":"Luo","role":"CEO / Founder","kind":"human","agent":null,"does":"Final decisions and acceptance."},{"id":"nova","name":"Nova","role":"COO / Chief of Staff","kind":"manual","agent":null,"does":"Coordination, planning, university and personal tasks."},{"id":"claude","name":"Claude","role":"CTO","kind":"cli","agent":"claude","does":"Architecture and development."},{"id":"codex","name":"Codex","role":"Chief Engineer","kind":"cli","agent":"codex","does":"Implementation, testing, review and debugging."},{"id":"gemini","name":"Gemini","role":"Head of Research","kind":"cli","agent":"gemini","does":"Research, alternatives and analysis."}];
 const session = window.zincSession, byId = (id) => document.getElementById(id);
 const OFFLINE_MS = 11 * 60000; // the PC reports every 5 minutes; two missed reports in a row mean it isn't there
 let syncedAt = null, state = null, version = null;
@@ -32,7 +32,7 @@ async function officeState() {
   }
   // A run in an old snapshot may be long over, so it is only shown as going while the PC reports.
   const run = sync().online ? state.run : null;
-  return { rev: version, briefing: state.briefing, run, ...(changed ? { state: { ...state.state, rev: version }, members: MEMBERS, mascots: MASCOTS, repos: [], backups: [] } : {}) };
+  return { rev: version, briefing: state.briefing, run, ...(changed ? { state: { ...state.state, rev: version }, members: MEMBERS, repos: [], backups: [] } : {}) };
 }
 async function usage() {
   const row = await read('zincusage_state?select=usage:payload->usage,updated_at'), out = {};

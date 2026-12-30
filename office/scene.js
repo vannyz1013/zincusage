@@ -1,6 +1,6 @@
 // The dollhouse: two floors, cut open at the front. Drawn at 30 pictures a second at most, and not at all while hidden.
-import * as T from './vendor/three.js?v=495fd3dd37';
-import { person, mascot, add, mat } from './people.js?v=495fd3dd37';
+import * as T from './vendor/three.js?v=843f61be4b';
+import { person, add, mat } from './people.js?v=843f61be4b';
 
 const W = 12, D = 9, H = 3.1, UP = 5.1;
 const box = (w, h, d) => new T.BoxGeometry(w, h, d);
@@ -118,7 +118,6 @@ export function createScene(canvas, { onPick, onFrame, still }) {
 
   const cab = new T.Group(); cab.position.set(LIFT.x, 0, LIFT.z); add(cab, box(1.32, 0.08, 1.2), WOOD, 0, 0.06, 0); add(cab, box(1.32, 2.3, 0.05), 0xe9c9a0, 0, 1.2, -0.58); add(cab, box(1.32, 0.08, 1.2), WOOD, 0, 2.36, 0); add(cab, new T.SphereGeometry(0.08, 14, 10), bulbs, 0, 2.26, 0, { cast: false }); scene.add(cab);
 
-  const pets = [['yu', down, [[0.6, 1.2], [3.4, 1.4], [2.6, 4], [-3.2, 0.9]]], ['mantou', down, [[-3.4, 2.6], [-2.2, 3.9], [-4.2, 3.4], [-2.4, 1.1]]]].map(([id, g, path], i) => { const m = mascot(id); m.position.set(path[0][0], 0, path[0][1]); g.add(m); people[id] = m; spots[id] = { g, follow: m, y: id === 'yu' ? 1.12 : 0.95 }; return { m, path, at: 0, rest: 2 + i * 3 }; });
   const lamps = [[0.8, 2.3, 1.9, down], [-1.6, 2.2, 0.2, down], [4, 2.2, -1.2, up], [-2.4, 2.3, 0, up]].map(([x, y, z, g]) => { const l = new T.PointLight(0xffbf72, 0, 9, 1.7); l.position.set(x, y, z); g.add(l); return l; });
 
   // The board on the wall shows the real tasks, one note each, in the colour of their state.
@@ -148,7 +147,7 @@ export function createScene(canvas, { onPick, onFrame, still }) {
   const v = new T.Vector3();
   function where(id) {
     const s = spots[id]; if (!s || !s.g.visible) return null;
-    v.set(s.follow ? s.follow.position.x : s.x, s.y + s.g.position.y, s.follow ? s.follow.position.z : s.z).project(cam);
+    v.set(s.x, s.y + s.g.position.y, s.z).project(cam);
     return { x: (v.x + 1) / 2 * wide, y: (1 - v.y) / 2 * tall };
   }
   function draw(now, once) {
@@ -156,11 +155,6 @@ export function createScene(canvas, { onPick, onFrame, still }) {
     const k = still || once ? 1 : 1 - Math.exp(-dt * 6); for (const n in view) view[n] += (goal[n] - view[n]) * k;
     const to = floor === 'up' ? UP : floor === 'down' ? 0 : cabY; cabY += (to - cabY) * (still ? 1 : 1 - Math.exp(-dt * 3)); cab.position.y = cabY; cab.visible = floor === 'all' || Math.abs(cabY - to) < 2.2;
     for (const id in people) if (glows[id]) { const w = states[id] === 'work'; people[id].userData.tick(clock, dt, states[id]); const g = glows[id]; g.glow.color.setHex(w ? 0xbff5d8 : 0x8d95a6); g.lampOn.color.setHex(w ? 0x2fae72 : states[id] === 'hand' ? 0xd9962c : 0x9d94ad); g.lampOn.emissive.setHex(w ? 0x2fae72 : states[id] === 'hand' ? 0x7a4d0c : 0x000000); g.lampOn.emissiveIntensity = w ? 0.9 + Math.sin(clock * 4) * 0.4 : 0.5; }
-    for (const p of pets) {
-      const goTo = p.path[p.at], dx = goTo[0] - p.m.position.x, dz = goTo[1] - p.m.position.z, far = Math.hypot(dx, dz), walking = !still && far > 0.05;
-      if (walking) { p.m.position.x += dx / far * Math.min(far, dt * 0.55); p.m.position.z += dz / far * Math.min(far, dt * 0.55); const turn = Math.atan2(dx, dz) - p.m.rotation.y; p.m.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 5); } else if ((p.rest -= dt) < 0) { p.rest = 4 + (clock * 3) % 5; p.at = (p.at + 1) % p.path.length; }
-      p.m.userData.tick(clock, dt, walking);
-    }
     aim(); r.render(scene, cam); onFrame(where); dirty = false;
   }
   function loop(now) { if (!awake) return; frame = requestAnimationFrame(loop); if (now - last >= 32) draw(now); }
@@ -190,7 +184,7 @@ export function createScene(canvas, { onPick, onFrame, still }) {
 
   const api = {
     floor(f) { floor = f; down.visible = f !== 'up'; up.visible = f !== 'down'; Object.assign(goal, HOME[f]); poke(); },
-    focus(id) { const s = spots[id]; if (!s) return; goal.x = s.x ?? 0; goal.z = s.z ?? 0; goal.y = s.g.position.y + 0.9; goal.zoom = Math.max(goal.zoom, 1.5); poke(); },
+    focus(id) { const s = spots[id]; if (!s) return; goal.x = s.x; goal.z = s.z; goal.y = s.g.position.y + 0.9; goal.zoom = Math.max(goal.zoom, 1.5); poke(); },
     home() { Object.assign(goal, HOME[floor]); poke(); }, zoomBy,
     states(s) { states = s; poke(); }, wall(n) { drawWall(n); poke(); },
     night(on) { sun.intensity = on ? 0.35 : 2.6; sun.color.setHex(on ? 0x9fb4ff : 0xffe2b8); sky.intensity = on ? 0.55 : 1.5; sky.color.setHex(on ? 0x8c93d8 : 0xfff4e2); lamps.forEach((l) => { l.intensity = on ? 15 : 0; }); bulbs.emissiveIntensity = on ? 2.4 : 0.3; panes.color.setHex(on ? 0x27305c : 0xbfe0ee); panes.emissive.setHex(on ? 0x1b2452 : 0x9fd0e8); poke(); },
