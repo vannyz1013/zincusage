@@ -3,5 +3,5 @@ office needs no install and no internet. To rebuild it, install `three@0.187.0` 
 `esbuild entry.js --bundle --minify --format=esm --legal-comments=inline --outfile=three.js`, where `entry.js` is:
 
 ```js
-export { WebGLRenderer, Scene, OrthographicCamera, Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, BoxGeometry, CylinderGeometry, SphereGeometry, CapsuleGeometry, ConeGeometry, TorusGeometry, PlaneGeometry, CircleGeometry, CanvasTexture, Color, DirectionalLight, HemisphereLight, PointLight, Raycaster, Vector2, Vector3, PCFSoftShadowMap, SRGBColorSpace, RepeatWrapping, ACESFilmicToneMapping } from 'three';
+export { WebGLRenderer, BufferGeometry, BufferAttribute, Matrix4, Scene, OrthographicCamera, Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, BoxGeometry, CylinderGeometry, SphereGeometry, TubeGeometry, CatmullRomCurve3, CapsuleGeometry, ConeGeometry, TorusGeometry, PlaneGeometry, CircleGeometry, CanvasTexture, Color, DirectionalLight, HemisphereLight, PointLight, Raycaster, Vector2, Vector3, PCFSoftShadowMap, SRGBColorSpace, RepeatWrapping, ACESFilmicToneMapping } from 'three';
 ```

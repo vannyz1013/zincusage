@@ -1,6 +1,7 @@
 // Sends a snapshot of Zinc Office to the phone page, if Luo switched that on (Office -> Records -> Phone page).
 // Called by usage-json.js on the widget's poll: within a minute of a change, and every 5 minutes as a sign of life.
 // Never throws, never changes the records. snapshot() is a list of what to copy: titles, names, states and dates.
+// Of the AI sessions open on the PC: which program, working/waiting/idle/unknown, an office project's name, and when.
 // Never sent: details, notes, reasons, results, reviews' text, evidence, prompts, changes, links, folders, agendas.
 const fs = require('fs');
 const path = require('path');
@@ -8,16 +9,20 @@ const crypto = require('crypto');
 const { defaultDir } = require('../office/store');
 const { checkState, lastResult, lastReview } = require('../office/rules');
 const { briefing } = require('../office/briefing');
+const { createSessions, describe } = require('../office/sessions');
 const cloud = require('./push');
 
 const EVERY_MS = 300000;
 const SOON_MS = 65000; // the database stores at most one a minute
 const TASKS_MAX = 300;
 const BYTES_MAX = 150000;
+const LOOK_MS = 60000; // how often it looks for open sessions
 const RUN_MAX_MS = 25 * 60000; // longer than a run may take: one still marked as running was cut off
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 
-function snapshot(state, now = new Date()) {
+const runIn = (t, now) => t.runs.find((x) => x.status === 'running' && now - Date.parse(x.startedAt) < RUN_MAX_MS);
+
+function snapshot(state, now = new Date(), sessions = null) {
   const open = (t) => !['accepted', 'cancelled'].includes(t.status);
   const accepted = state.tasks.filter((t) => t.status === 'accepted').sort((a, b) => String(b.acceptedAt).localeCompare(String(a.acceptedAt)));
   const live = state.tasks.filter(open);
@@ -31,7 +36,7 @@ function snapshot(state, now = new Date()) {
       v: 1, at: now.toISOString(), older: accepted.length - Math.min(keep, accepted.length), briefing: b,
       projects: state.projects.map((p) => ({ id: p.id, name: p.name })),
       tasks: sent.map((t) => {
-        const r = lastResult(t), v = lastReview(t), run = t.runs.find((x) => x.status === 'running' && now.getTime() - Date.parse(x.startedAt) < RUN_MAX_MS);
+        const r = lastResult(t), v = lastReview(t), run = runIn(t, now.getTime());
         return {
           id: t.id, title: t.title, project: t.project, priority: t.priority, assignee: t.assignee, reviewer: t.reviewer, start: t.start, due: t.due,
           dependsOn: known(t.dependsOn), status: t.status, round: t.round, highRisk: t.highRisk === true, blocked: Boolean(t.blocker),
@@ -41,6 +46,7 @@ function snapshot(state, now = new Date()) {
         };
       }),
       meetings: state.meetings.slice(-60).map((m) => ({ id: m.id, title: m.title, attendees: m.attendees, when: m.when, status: m.status, updatedAt: m.updatedAt })),
+      sessions: sessions && { at: sessions.at, ok: sessions.ok, list: sessions.list.slice(0, 20).map((x) => ({ agent: x.agent, state: x.state, project: x.project, last: x.last })) },
     };
   };
   // Open tasks always; as many accepted ones as fit, newest first. `older` says how many were left out.
@@ -50,10 +56,10 @@ function snapshot(state, now = new Date()) {
     if (!keep) throw new Error('There are too many open tasks to send');
   }
 }
-// What makes two snapshots different: everything but the time they were made.
-const hashOf = (s) => crypto.createHash('sha256').update(JSON.stringify({ ...s, at: 0, briefing: { ...s.briefing, at: 0 } })).digest('hex');
+// What makes two snapshots different: everything but the times they were made and a session was last active.
+const hashOf = (s) => crypto.createHash('sha256').update(JSON.stringify({ ...s, at: 0, briefing: { ...s.briefing, at: 0 }, sessions: s.sessions && { ok: s.sessions.ok, list: s.sessions.list.map((x) => [x.agent, x.state, x.project].join('|')).sort() } })).digest('hex');
 
-const file = (dir) => path.join(dir, 'sync.json'); // { on, clear, hash, lastTry, ok, error }
+const file = (dir) => path.join(dir, 'sync.json'); // { on, clear, hash, lastTry, ok, error, looked, sessions }
 const read = (dir) => readJson(file(dir)) || {};
 function save(dir, more) {
   const tmp = `${file(dir)}.${process.pid}.tmp`;
@@ -66,9 +72,18 @@ function status({ dir = defaultDir(), configFile = cloud.CONFIG, keyFile = cloud
   const s = read(dir), key = readJson(keyFile) || {};
   return { available: allowed(readJson(configFile)), connected: Boolean(key.key && key.ok), on: s.on === true, clearing: s.clear === true, ok: s.ok || null, error: s.error || null };
 }
-function setSync(on, dir = defaultDir()) { save(dir, on ? { on: true, clear: false, hash: null, lastTry: 0, error: null } : { on: false, clear: true, lastTry: 0, error: null }); }
+function setSync(on, dir = defaultDir()) { save(dir, on ? { on: true, clear: false, hash: null, lastTry: 0, error: null } : { on: false, clear: true, lastTry: 0, error: null, sessions: null }); }
 
-async function pushOffice({ dir = defaultDir(), configFile = cloud.CONFIG, keyFile = cloud.FILE, send = fetch, now = Date.now() } = {}) {
+// This runs as a new process every 10 s, so the last look is kept in sync.json, already without folders.
+async function sessionsFor(dir, s, state, now, look) {
+  if (s.sessions && now - (s.looked || 0) < LOOK_MS && now >= s.looked) return s.sessions;
+  const own = state.tasks.map((t) => runIn(t, now)).find(Boolean);
+  const find = look || createSessions({ ownDir: dir, ownRun: () => own && { by: own.by, startedAt: Date.parse(own.startedAt) } });
+  const sessions = describe(await find(), state.projects, { only: true });
+  save(dir, { looked: now, sessions }); return sessions;
+}
+
+async function pushOffice({ dir = defaultDir(), configFile = cloud.CONFIG, keyFile = cloud.FILE, send = fetch, now = Date.now(), look = null } = {}) {
   try {
     const s = read(dir), config = readJson(configFile), key = (readJson(keyFile) || {}).key;
     if (!(s.on || s.clear) || !allowed(config) || !key) return;
@@ -78,7 +93,8 @@ async function pushOffice({ dir = defaultDir(), configFile = cloud.CONFIG, keyFi
     if (s.on) {
       const raw = readJson(path.join(dir, 'office.json'));
       if (!raw) return save(dir, { lastTry: now, error: 'The office records could not be read.' });
-      body = snapshot(checkState(raw), new Date(now)); hash = hashOf(body);
+      const state = checkState(raw);
+      body = snapshot(state, new Date(now), await sessionsFor(dir, s, state, now, look)); hash = hashOf(body);
       if (hash === s.hash && !s.error && since < EVERY_MS) return; // after a failure: again in a minute
     }
     save(dir, { lastTry: now }); // first, so a failing server isn't asked again every 10 s

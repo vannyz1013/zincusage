@@ -15,6 +15,7 @@ since 2026-12-31.
 | Titles, project names, priority, dates, state, round | Task details, notes, results, evidence, what a review said |
 | Assignee, reviewer, "blocked" yes/no, review passed or not | Why something is blocked, deliverables, handoff notes |
 | Which member is in a real run, and since when | Prompts, program output, changed files, folders and paths |
+| Open AI sessions: program, state, an office project's name, last activity | Other folders' names ("Another folder"), what a session is about |
 | Meeting title, time, people, state; the briefing's counts | Meeting agendas and decisions |
 
 A title is sent as you wrote it, so keep secrets out of titles.

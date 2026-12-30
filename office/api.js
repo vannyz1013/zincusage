@@ -13,6 +13,7 @@ const { MEMBERS, memberOf } = require('./members');
 const { findProjects, checkPath, isRepo } = require('./projects');
 const { workPrompt, reviewPrompt } = require('./prompts');
 const { briefing } = require('./briefing');
+const { createSessions, describe } = require('./sessions');
 const sync = require('../cloud/office-push');
 const { Refused, refuse, lastResult } = require('./rules');
 
@@ -45,10 +46,12 @@ function sourceOf(agent, u) {
   return agent === 'claude' ? 'Claude Code\'s status line on this PC' : 'Codex\'s session files on this PC';
 }
 
-function createOffice({ usage, dir = undefined, agents = AGENTS, runner: runnerOptions = {}, syncFiles = {} }) {
+function createOffice({ usage, dir = undefined, agents = AGENTS, runner: runnerOptions = {}, syncFiles = {}, sessions = null }) {
   const store = openStore({ dir, seed: findProjects });
   const guard = async (agent) => ((await usage()).guard || {})[agent] || null;
   const runner = createRunner({ store, agents, guard, ...runnerOptions });
+  // Sessions opened outside the office. Tests pass their own `sessions`, so they never look at this PC.
+  const look = sessions || createSessions({ ownDir: store.dir, ownRun: runner.live });
   const key = crypto.randomBytes(32).toString('hex');
   const goodKey = (k) => typeof k === 'string' && k.length === key.length && crypto.timingSafeEqual(Buffer.from(k), Buffer.from(key));
 
@@ -67,9 +70,9 @@ function createOffice({ usage, dir = undefined, agents = AGENTS, runner: runnerO
   }
 
   const GET = {
-    state: (q) => {
-      const s = store.get(), run = runner.live();
-      const base = { rev: s.rev, run, freeMb: Math.round(os.freemem() / 1048576), briefing: briefing(s), sync: sync.status({ dir: store.dir, ...syncFiles }) };
+    state: async (q) => {
+      const found = await look(), s = store.get(), run = runner.live();
+      const base = { rev: s.rev, run, freeMb: Math.round(os.freemem() / 1048576), briefing: briefing(s), sync: sync.status({ dir: store.dir, ...syncFiles }), sessions: describe(found, s.projects) };
       if (q.get('rev') === String(s.rev)) return base;
       return { ...base, state: s, members: MEMBERS, repos: s.projects.filter((p) => p.path && isRepo(p.path)).map((p) => p.id), recovered: store.recovered(), dir: store.dir, demo: Boolean(process.env.ZINC_OFFICE_DIR), backups: store.backups().slice(0, 20) };
     },
@@ -95,7 +98,7 @@ function createOffice({ usage, dir = undefined, agents = AGENTS, runner: runnerO
     },
     run: (q) => { if (!store.get().tasks.some((t) => t.runs.some((r) => r.id === q.get('id')))) refuse('That run does not exist.'); return runner.files(q.get('id')); },
     export: () => store.get(),
-    snapshot: () => sync.snapshot(store.get()), // exactly what the phone page would get
+    snapshot: async () => sync.snapshot(store.get(), new Date(), describe(await look(), store.get().projects, { only: true })), // exactly what the phone page would get
   };
   const POST = {
     action: (b) => {

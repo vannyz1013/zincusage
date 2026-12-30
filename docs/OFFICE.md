@@ -25,12 +25,31 @@ accept it or send it back.
 Accepting without a passed review is possible, but only by ticking that you mean it, and it is recorded.
 
 ## What you can trust
-- **Real run** (green): the office started that program itself and saw it end. **By hand** (amber): you recorded it.
+- **Real run**: the office started that program itself and saw it end. **By hand** (amber): you recorded it.
+- **Session of yours**: you opened it outside the office, and it was seen (next section).
 - A run that fails, is stopped, or ends without an answer is never turned into a result.
 - Usage numbers are ZincUsage's own, with their source and age. No reading is shown as "no reading", never as 0.
-- Movement in the 3D view is decoration. Only the green light and the typing mean a real run.
-- The office doesn't see AI sessions you open yourself in a terminal.
+- In the 3D view, typing and a green light mean work that is going on, a raised hand and a pink light mean it waits for you.
+  A sheet flies to another desk only after a task changed hands. Papers are open tasks. The rest is decoration.
 - The briefing is counted from the records. No AI writes it.
+
+## Sessions you open yourself
+The line at the top left says what needs you and which Claude Code, Codex and agy sessions are open. Click it for the list:
+project, state and last activity. The office only reads. It installs no hook and changes no setting.
+
+| Program | How it is known | Working | Waiting for you | Idle |
+|---|---|---|---|---|
+| Claude Code | The status it writes down itself | yes | yes | yes |
+| Codex CLI | The kind of the last events in its log | yes | only for a question it asks you | yes |
+| agy | The kind of the last step in its log. Its folder isn't known | yes | no | yes |
+
+- **Unclear** means it can't be told, and says why. Codex and agy don't write down that they ask for permission, so three
+  quiet minutes in the middle of a turn are unclear: a long step, or a question on the screen.
+- A running program alone is never counted as work.
+- What was said is not kept, shown or sent. Runs started by the office are not counted twice.
+- These files belong to the programs and may change with an update. The session then becomes unclear or disappears.
+- Tested with real sessions on 2026-12-31 (Claude Code 2.1.358, Codex 0.180, agy 1.6.6). Codex's question to you was only
+  tested on made-up files.
 
 ## What a real run may do
 - Nothing starts by itself. You see the exact prompt and command first.
@@ -69,8 +88,11 @@ If `office.json` is ever damaged, it is kept aside and the newest good backup is
 | `office/store.js` | Saving, daily backups, repair and restore |
 | `office/runner.js`, `agents.js`, `prompts.js` | Real runs: checks, the copy, the programs and what they are told |
 | `office/projects.js`, `members.js`, `briefing.js` | Projects, members and the daily briefing |
+| `office/sessions.js` | Finds the sessions you open yourself |
 | `office/api.js` | The `/office` part of `dashboard-server.js`, with its own key |
 | `office/page/` | The page. `scene.js` and `people.js` are the 3D view; `vendor/three.js` is three.js (MIT) |
+
+What other projects do, and what was taken from them: [OFFICE-RESEARCH.md](OFFICE-RESEARCH.md).
 
 ## Tests
 `node --test test/*.test.js` needs no AI and no network. `node test/office-page.check.js [folder]` goes through the page

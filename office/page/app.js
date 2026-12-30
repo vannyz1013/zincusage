@@ -1,5 +1,6 @@
 // Zinc Office's page. It shows what the records and the usage readings say, and how each fact is known:
-//   "real run" = this office started the program and watched it. "by hand" = Luo recorded it. Nothing else is claimed.
+//   "real run" = this office started the program and watched it. "session" = opened outside the office and seen from its
+//   own status or log (office/sessions.js). "by hand" = Luo recorded it. Nothing else is claimed.
 import { $, el, button, pill, today, day, when, span, ago, copy } from './dom.js';
 import * as source from './source.js';
 
@@ -10,7 +11,7 @@ const VIEWS = { office: 'Office', board: 'Tasks', briefing: 'Briefing', meetings
 const NOTE = { todo: '#efe6fb', doing: '#cfe5f9', review: '#d9c8fb', blocked: '#f8c9d6' };
 const RUN = { running: 'Running', done: 'Finished', failed: 'Failed', cancelled: 'Stopped by you', interrupted: 'Cut off' };
 
-let S = null, B = null, live = null, people = [], repos = [], info = {}, usage = null, usageError = null;
+let S = null, B = null, live = null, seen = null, people = [], repos = [], info = {}, usage = null, usageError = null;
 let view = 'office', panel = null, scene = null, offline = false, filter = { project: '', member: '' }, dirtyForm = false;
 const saved = (k, v) => { try { if (v === undefined) return localStorage.getItem(`zinc-office-${k}`); localStorage.setItem(`zinc-office-${k}`, v); } catch {} return null; };
 
@@ -45,11 +46,20 @@ function standing() {
 }
 
 /* ---------- loading ---------- */
+// What the office shows besides the records: redrawn when this changes, not at every new time.
+const facts = () => JSON.stringify([live && [live.id, live.stage], seen && [seen.ok, seen.list.map((x) => [x.agent, x.state, x.project, x.why])]]);
 async function load(force) {
-  const d = await api(`state${S && !force ? `?rev=${S.rev}` : ''}`), changed = Boolean(d.state), before = JSON.stringify([live && [live.id, live.stage]]);
+  const d = await api(`state${S && !force ? `?rev=${S.rev}` : ''}`), changed = Boolean(d.state), before = facts(), old = changed && S;
   if (d.state) { S = d.state; people = d.members; repos = d.repos; info = { recovered: d.recovered, dir: d.dir, backups: d.backups, demo: d.demo }; standing(); }
-  B = d.briefing; live = d.run; info.freeMb = d.freeMb; info.sync = d.sync; drawSync();
-  if (changed || before !== JSON.stringify([live && [live.id, live.stage]])) draw(); else drawLive();
+  B = d.briefing; live = d.run; seen = d.sessions || null; info.freeMb = d.freeMb; info.sync = d.sync; drawSync();
+  if (changed) draw(); else if (before !== facts()) { drawOffice(); drawLive(); } else drawLive();
+  if (old) handoffs(old);
+}
+// Tasks that changed hands since the last look: a sheet goes from desk to desk.
+function handoffs(old) {
+  if (!scene || view !== 'office' || simple || document.hidden) return;
+  const was = new Map(old.tasks.map((t) => [t.id, t])), has = (t) => (t.status === 'review' ? (t.reviewer && !reviewOf(t) ? t.reviewer : 'luo') : t.assignee);
+  for (const t of S.tasks) { const o = was.get(t.id), a = o ? has(o) : 'luo', b = has(t); if (isOpen(t) && a && b && a !== b) scene.pass(a, b, NOTE[t.blocker ? 'blocked' : t.status]); }
 }
 async function loadUsage(fresh) {
   try { usage = await api(`usage${fresh ? '?fresh=1' : ''}`); usageError = null; } catch (e) { usageError = e.message; }
@@ -66,13 +76,23 @@ const pcOff = () => web && !(source.sync() || {}).online;
 
 /* ---------- what is true about a member ---------- */
 const mine = (id) => S.tasks.filter((t) => isOpen(t) && (t.assignee === id || (t.reviewer === id && t.status === 'review'))).sort(byRank);
+// Sessions opened outside the office, by program. A member is one program, so all of its sessions are at one desk.
+const sessionsOf = (id) => { const m = people.find((x) => x.id === id); return seen && seen.ok && m && m.agent ? seen.list.filter((x) => x.agent === m.agent) : []; };
+const SEEN = { waiting: ['waiting for you', 'rose'], active: ['working', 'good'], unknown: ['unclear', 'amber'], idle: ['open, idle', 'blue'] };
+const DOT = { work: 'run', active: 'run', wait: 'wait', hand: 'hand', unsure: 'unsure', open: 'open', idle: 'idle' };
+const LEGEND = [['run', 'Working'], ['wait', 'Waiting for you'], ['hand', 'Started, by hand'], ['open', 'Open, idle'], ['unsure', 'Unclear'], ['idle', 'Nothing open']];
+const sum = (list) => Object.entries(SEEN).map(([k, [t]]) => [list.filter((x) => x.state === k).length, t]).filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(', ');
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 function stateOf(id) {
   if (live && live.by === id) return 'work';
-  return S.tasks.some((t) => t.status === 'doing' && t.assignee === id && !t.runs.some((r) => r.status === 'running')) ? 'hand' : 'idle';
+  const s = sessionsOf(id).map((x) => x.state); if (s.includes('waiting')) return 'wait'; if (s.includes('active')) return 'active';
+  if (S.tasks.some((t) => t.status === 'doing' && t.assignee === id && !t.runs.some((r) => r.status === 'running'))) return 'hand';
+  return s.includes('unknown') ? 'unsure' : s.length ? 'open' : 'idle';
 }
 function statusLine(m) {
   const s = stateOf(m.id), t = s === 'work' ? taskOf(live.taskId) : S.tasks.find((x) => x.status === 'doing' && x.assignee === m.id);
   if (s === 'work') return `Real run: ${live.kind === 'review' ? 'reviewing' : 'working on'} "${t.title}"`;
+  const open = sessionsOf(m.id); if (open.length) return `${plural(open.length, 'session')} of yours: ${sum(open)}`;
   if (s === 'hand') return `Marked as started by hand: "${t.title}"`;
   const was = S.tasks.find((x) => x.runs.some((r) => r.status === 'running' && r.by === m.id)); if (was) return `At the last sync a real run was going: "${was.title}"`;
   const n = mine(m.id).length; return n ? `${n} open task${n > 1 ? 's' : ''}, none started` : 'No open tasks';
@@ -107,29 +127,41 @@ function closePanel() { panel = null; dirtyForm = false; $('drawer').hidden = tr
 let floor = 'down', tags = new Map(), simple = saved('simple') === '1';
 const FLOORS = { up: 'Upstairs', down: 'Studio', all: 'Whole house' };
 function setFloor(f) { floor = f; if (scene) scene.floor(f); drawOffice(); }
+const drawn = {}; const once = (k, v, fn) => { const s = JSON.stringify(v); if (drawn[k] !== s) { drawn[k] = s; fn(); } }; // a texture is only painted when it changes
+// One line over the office: what needs Luo, then what is open on this PC.
+function drawNow() {
+  const list = seen && seen.ok ? seen.list : [], asks = list.filter((x) => x.state === 'waiting').length, n = B.decide.length, need = [asks ? `${plural(asks, 'session')} waiting` : null, n ? `${plural(n, 'result')} to decide` : null].filter(Boolean).join(', ');
+  const places = new Set(list.map((x) => x.project).filter(Boolean)).size, open = !seen ? (web ? 'Open sessions not known' : 'Checking for open sessions') : !seen.ok ? 'Open sessions could not be read' : list.length ? `${plural(list.length, 'session')}${places ? ` in ${plural(places, 'project')}` : ''}: ${sum(list)}` : 'No session open';
+  const b = $('now'); b.className = need ? 'float need' : 'float'; b.replaceChildren(...(need ? [el('b', {}, `Needs you: ${need}`)] : []), el('span', {}, open)); b.onclick = () => openPanel({ kind: 'sessions' }); b.setAttribute('aria-pressed', String(Boolean(panel && panel.kind === 'sessions')));
+}
 function drawOffice() {
   if (!S) return;
   const states = Object.fromEntries(people.map((m) => [m.id, stateOf(m.id)]));
   $('floors').hidden = simple; $('zoom').hidden = false; $('legend').hidden = simple; $('scene').style.visibility = simple ? 'hidden' : ''; $('labels').hidden = simple; $('simple').hidden = !simple;
   $('floors').replaceChildren(...Object.entries(FLOORS).map(([k, t]) => button(t, () => setFloor(k), '', { 'aria-pressed': String(k === floor) })));
   $('zoom').replaceChildren(...(simple ? [] : [button('−', () => scene && scene.zoomBy(0.8), '', { 'aria-label': 'Zoom out' }), button('+', () => scene && scene.zoomBy(1.25), '', { 'aria-label': 'Zoom in' }), button('Reset', () => scene && scene.home(), '')]), button(simple ? '3D office' : 'List', () => { simple = !simple; saved('simple', simple ? '1' : '0'); startScene(); drawOffice(); }, ''));
-  $('legend').replaceChildren(el('span', {}, el('i', 'dot run'), 'Real run'), el('span', {}, el('i', 'dot hand'), 'Started, by hand'), el('span', {}, el('i', 'dot idle'), 'Nothing started'));
-  if (simple) { $('simple').replaceChildren(el('div', 'people', ...people.map((m) => el('button', { type: 'button', onclick: () => openPanel({ kind: 'member', id: m.id }) }, el('span', 'row', el('i', `dot ${{ work: 'run', hand: 'hand', idle: 'idle' }[states[m.id]]}`), el('b', {}, m.name)), el('span', 'soft', m.role), el('span', 'soft', statusLine(m)))))); return; }
+  const shown = new Set(Object.values(states).map((s) => DOT[s])); $('legend').replaceChildren(...LEGEND.filter(([k]) => shown.has(k)).map(([k, t]) => el('span', {}, el('i', `dot ${k}`), t)));
+  drawNow();
+  if (simple) { $('simple').replaceChildren(el('div', 'people', ...people.map((m) => el('button', { type: 'button', onclick: () => openPanel({ kind: 'member', id: m.id }) }, el('span', 'row', el('i', `dot ${DOT[states[m.id]]}`), el('b', {}, m.name)), el('span', 'soft', m.role), el('span', 'soft', statusLine(m)))))); return; }
   if (!scene) return;
   scene.states(states);
-  scene.wall(S.tasks.filter(isOpen).sort(byRank).map((t) => ({ text: t.title, color: NOTE[t.blocker ? 'blocked' : t.status] })));
-  const want = [...people.map((m) => [m.id, m.name, states[m.id], `${m.name}, ${m.role}. ${statusLine(m)}`]), ['wall', 'Project wall', null, 'Project wall: open the tasks'], ['meet', 'Meeting room', null, 'Meeting room: open the meetings']];
-  for (const [id, name, state, title] of want) {
+  const paper = {}; for (const t of S.tasks.filter(isOpen).sort(byRank)) { const at = t.status === 'review' ? (t.reviewer && !reviewOf(t) ? t.reviewer : 'luo') : t.assignee; if (at) (paper[at] ||= []).push(NOTE[t.blocker ? 'blocked' : t.status]); }
+  const next = S.meetings.filter((m) => m.status === 'confirmed' && (!m.when || Date.parse(m.when) > Date.now() - 36e5)).sort((a, b) => String(a.when || '9').localeCompare(String(b.when || '9')))[0], asked = S.meetings.filter((m) => m.status === 'proposed').length;
+  once('papers', paper, () => scene.papers(paper));
+  const plan = { title: next ? next.title : 'No meeting planned', line: next ? (next.when ? when(next.when) : 'No time set') : asked ? `${asked} to confirm` : '' }; once('board', plan, () => scene.board(plan));
+  const notes = S.tasks.filter(isOpen).sort(byRank).map((t) => ({ id: t.id, text: t.title, color: NOTE[t.blocker ? 'blocked' : t.status] })); once('wall', notes, () => scene.wall(notes));
+  const want = [...people.map((m) => [m.id, m.name, states[m.id], `${m.name}, ${m.role}. ${statusLine(m)}`, m.id === 'luo' ? (B.decide.length ? `${B.decide.length} to decide` : '') : { wait: 'needs you', active: 'working', work: 'working' }[states[m.id]] || '']), ['wall', 'Project wall', null, 'Project wall: open the tasks'], ['meet', 'Meeting room', null, 'Meeting room: open the meetings', asked ? `${asked} to confirm` : '']];
+  for (const [id, name, state, title, more] of want) {
     let b = tags.get(id); if (!b) { b = el('button', { type: 'button', class: 'tag', onclick: () => pick(id) }); tags.set(id, b); $('labels').append(b); }
-    const key = `${name}|${state}|${title}`; if (b.dataset.key !== key) { b.dataset.key = key; b.replaceChildren(...(state ? [el('i', `dot ${{ work: 'run', hand: 'hand', idle: 'idle' }[state]}`)] : []), name); b.title = title; b.setAttribute('aria-label', title); }
+    const key = `${name}|${state}|${title}|${more}`; if (b.dataset.key !== key) { b.dataset.key = key; b.replaceChildren(...(state ? [el('i', `dot ${DOT[state]}`)] : []), name, ...(more ? [el('small', {}, more)] : [])); b.title = title; b.setAttribute('aria-label', title); }
     b.className = state ? 'tag' : 'tag minor'; b.setAttribute('aria-pressed', String(Boolean(panel && panel.id === id)));
   }
 }
-function pick(id) {
+function pick(id, note) {
   if (id === 'lost') { simple = true; scene = null; showBanner('The 3D view stopped, so this is the list. Reload to try 3D again.', false); return drawOffice(); }
   if (id === null) return panel && closePanel();
   if (id === 'lift') return setFloor(floor === 'down' ? 'up' : 'down');
-  if (id === 'wall') return go('board');
+  if (id === 'wall') return note && taskOf(note) ? openPanel({ kind: 'task', id: note }) : go('board');
   if (id === 'meet') return go('meetings');
   openPanel({ kind: 'member', id });
 }
@@ -182,7 +214,7 @@ const head = (title, sub) => el('div', 'row between', el('div', 'grow', el('h2',
 const sect = (title, ...kids) => el('section', 'sect', title ? el('h3', {}, title) : null, ...kids);
 function drawDrawer() {
   const d = $('drawer'); if (!panel || !S) { d.hidden = true; return; }
-  const kids = { member: memberPanel, task: taskPanel, new: newPanel }[panel.kind](); if (!kids) { panel = null; d.hidden = true; return; }
+  const kids = { member: memberPanel, task: taskPanel, new: newPanel, sessions: sessionsPanel }[panel.kind](); if (!kids) { panel = null; d.hidden = true; return; }
   const top = d.scrollTop; d.hidden = false; d.replaceChildren(...kids.filter(Boolean)); d.scrollTop = top; drawLive();
 }
 function newPanel() { return [head('New task'), taskForm({ assignee: panel.assignee, project: filter.project }, 'Create task', async (a) => { const r = await send({ type: 'task.create', ...a }); openPanel({ kind: 'task', id: r.id }); })]; }
@@ -206,7 +238,7 @@ function memberPanel() {
   const m = people.find((x) => x.id === panel.id), [tone, text] = connection(m), list = mine(m.id), cli = usage && m.agent && usage[m.agent].cli;
   const past = S.activity.filter((a) => a.by === m.id).slice(-6).reverse();
   return [head(m.name, m.role), el('div', 'stack tight', el('p', {}, m.does), el('p', {}, pill(text, tone)), cli && cli.found ? el('p', 'soft', `${cli.label}${cli.version ? ` ${cli.version}` : ''}`) : null),
-    sect('Right now', el('p', {}, statusLine(m)), m.kind === 'cli' ? el('p', 'soft', web ? 'Only runs started in the office on your PC are tracked.' : 'Only runs started here are tracked. Sessions you open yourself in a terminal are not seen.') : m.kind === 'manual' && !web ? el('p', 'soft', 'No AI program is linked to Nova. Open a task, copy the prompt into any chat, and bring the result back.') : null, live && live.by === m.id ? liveBox() : null),
+    sect('Right now', el('p', {}, statusLine(m)), m.kind === 'cli' ? el('div', { class: 'sess stack tight', 'data-id': m.id }) : m.kind === 'manual' && !web ? el('p', 'soft', 'No AI program is linked to Nova. Open a task, copy the prompt into any chat, and bring the result back.') : null, live && live.by === m.id ? liveBox() : null),
     m.agent ? usagePart(m) : null,
     sect('Open tasks', ...(list.length ? list.map((t) => card(t, t.assignee !== m.id ? 'to review' : '')) : [el('p', 'soft', 'None.')]), web ? null : el('div', 'row', button('New task', () => openPanel({ kind: 'new', assignee: m.id }), 'plain needs'))),
     past.length ? sect('Recently', history(past)) : null];
@@ -321,7 +353,22 @@ function runForm(t, kind) {
   show(); return box;
 }
 function liveBox() { return el('div', 'say live', ''); }
+// The open sessions, in a member's panel or all together. Filled in place, so an open form keeps what was typed.
+function drawSessions() {
+  for (const box of document.querySelectorAll('.sess')) {
+    const id = box.dataset.id, list = id ? sessionsOf(id) : seen ? seen.list : [];
+    const none = !seen ? (web ? (pcOff() ? 'Your PC is offline, so its open sessions are not known.' : 'Your PC has not sent its open sessions yet.') : 'Checking…') : !seen.ok ? 'The running programs could not be read, so open sessions are not known.' : 'No session is open.';
+    box.replaceChildren(...(list.length && seen.ok ? list.map((x) => el('div', 'session', el('i', `dot ${{ active: 'run', waiting: 'wait', idle: 'open', unknown: 'unsure' }[x.state]}`), el('div', 'grow', el('b', {}, x.project || 'Folder not known'), el('p', 'soft', `${id ? '' : `${people.find((m) => m.agent === x.agent)?.name}. `}${x.last ? `Last activity ${ago(Date.now() - Date.parse(x.last))}` : 'No activity seen yet'}.${x.why ? ` ${x.why}` : ''}`)), pill(...SEEN[x.state]))) : [el('p', 'soft', none)]));
+  }
+}
+function sessionsPanel() {
+  const n = B.decide.length;
+  return [head('On this PC', 'Claude Code, Codex and agy sessions opened outside the office'), el('div', { class: 'sess stack tight' }),
+    sect('Your decision', ...(n ? B.decide.map((id) => card(taskOf(id))) : [el('p', 'soft', 'No result is waiting for you.')])),
+    folded('How this is known', el('div', 'stack tight', el('p', {}, 'Claude Code writes down whether it is busy, waiting or idle. For Codex and agy, the office looks at which kind of event came last in their logs. What was said is not kept, shown or sent.'), el('p', {}, 'Codex and agy do not write down that they are asking for permission. Three quiet minutes in the middle of a turn are shown as unclear.'), el('p', {}, web ? 'Your PC sends the program, the state, an office project\'s name and the time. Other folders are not named.' : 'Runs started by the office are left out here, because they have their own line at the desk.')))];
+}
 function drawLive() {
+  drawSessions();
   for (const box of document.querySelectorAll('.live')) {
     if (!live) { box.textContent = 'The run has ended.'; continue; }
     if (box.dataset.run !== live.id) { box.dataset.run = live.id; const id = live.id; box.style.whiteSpace = 'normal'; box.replaceChildren(el('div', 'stack tight', el('div', 'row between', el('b', 'title'), web ? null : button('Stop', async (e) => { e.target.disabled = true; try { await api('stop', { id }); } catch (x) { e.target.textContent = x.message; } load().catch(() => {}); }, 'plain danger needs')), el('div', 'lines soft'))); }
@@ -367,7 +414,7 @@ function meetingsView() {
 }
 function phoneCard() {
   const y = info.sync || {}, bad = wrong(), box = el('div', 'stack tight'), set = (on) => async (e) => { e.target.disabled = true; try { await api('sync', { on, confirm: true }); await load(true); } catch (x) { bad.textContent = x.message; e.target.disabled = false; } };
-  const what = 'It gets titles, projects, members, states, dates, meeting titles and the briefing. Never details, notes, reasons, results, reviews\' text, prompts, files or folders.';
+  const what = 'It gets titles, projects, members, states, dates, meeting titles, the briefing, and which AI sessions are open: program, state, office project and time. Never details, notes, reasons, results, reviews\' text, prompts, files or folders.';
   const kids = !y.available ? [el('p', 'soft', 'Off. Nothing leaves this PC. The phone page isn\'t set up for the office yet.')] : y.on ? [el('p', {}, pill('On', 'good'), ` ${y.ok ? `Last sent ${ago(Date.now() - y.ok)}.` : 'Nothing sent yet; it takes about a minute.'}`), y.error ? el('p', 'wrong', `Last problem: ${y.error}`) : null, el('p', 'soft', `${what} Sent while the ZincUsage widget runs.`), el('div', 'row', button('Switch off and remove it there', set(false), 'plain danger needs'))]
     : [el('p', {}, pill(y.clearing ? 'Off, removing the copy' : 'Off')), y.clearing && y.error ? el('p', 'wrong', `Not removed yet: ${y.error}`) : null, el('p', 'soft', `See this office on your phone, read-only, with your ZincLog sign-in. ${what}`), y.connected ? el('div', 'row', button('Switch on', set(true), 'main needs')) : el('p', 'soft', 'First connect this PC: tray menu, Phone page.')];
   return el('section', 'card stack', el('h3', {}, 'Phone page'), ...kids, el('div', 'row', button('Show exactly what is sent', async (e) => { e.target.disabled = true; try { box.replaceChildren(el('div', 'say code', JSON.stringify(await api('snapshot'), null, 1))); } catch (x) { bad.textContent = x.message; } e.target.disabled = false; })), box, bad);
@@ -387,7 +434,7 @@ function recordsView() {
 
 /* ---------- running ---------- */
 let timer = null;
-function poll() { clearTimeout(timer); timer = setTimeout(async () => { try { if (!(web && document.hidden)) { const first = !S; await load(); if (first) { standing(); startScene(); loadUsage(); } } } catch (e) { if (web) { showBanner(e.message, offline); drawSync(); } } poll(); }, web ? 60000 : live ? 2000 : 12000); }
+function poll() { clearTimeout(timer); timer = setTimeout(async () => { try { if (!(web && document.hidden)) { const first = !S; await load(); if (first) { standing(); startScene(); loadUsage(); } } } catch (e) { if (web) { showBanner(e.message, offline); drawSync(); } } poll(); }, web ? 60000 : live ? 2000 : document.hidden ? 12000 : 5000); }
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel) closePanel(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S) { drawSync(); load().catch(() => {}); loadUsage(); } });
 setNight(night);
@@ -395,5 +442,5 @@ source.start(async () => {
   try { await load(); } catch (e) { showBanner(e.message, !web); }
   if (S) { startScene(); loadUsage(); }
   poll(); setInterval(() => { if (!document.hidden && S) loadUsage(); }, 60000);
-  if (web) setInterval(() => { if (!document.hidden) { drawSync(); if (S && pcOff() && live) { live = null; draw(); } } }, 30000);
+  if (web) setInterval(() => { if (!document.hidden) { drawSync(); if (S && pcOff() && (live || seen)) { live = null; seen = null; draw(); } } }, 30000);
 });

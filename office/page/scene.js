@@ -1,6 +1,7 @@
-// The dollhouse: two floors, cut open at the front. Drawn at 30 pictures a second at most, and not at all while hidden.
+// The dollhouse: two floors, cut open at the front. Drawn at 30 pictures a second while something is going on, 15 while
+// everybody rests, and not at all while hidden.
 import * as T from './vendor/three.js';
-import { person, add, mat } from './people.js';
+import { person, add, mat, settle } from './people.js';
 
 const W = 12, D = 9, H = 3.1, UP = 5.1;
 const box = (w, h, d) => new T.BoxGeometry(w, h, d);
@@ -31,7 +32,7 @@ function chair(g, x, z, turn = 0, color = 0xe8c9a4) {
   add(c, cyl(0.33, 0.33, 0.1), color, 0, 0.48, 0); add(c, box(0.6, 0.55, 0.09), color, 0, 0.85, -0.3); add(c, cyl(0.045, 0.045, 0.42), DARK, 0, 0.23, 0); add(c, cyl(0.27, 0.3, 0.05), DARK, 0, 0.03, 0);
   g.add(c);
 }
-// A desk facing the front, its member behind it. `glow` is the screen: it lights up during a real run.
+// A desk facing the front, its member behind it. `glow` is the screen: it lights up while its member works.
 function desk(g, id, x, z, w, wood, glows) {
   const d = new T.Group(); d.position.set(x, 0, z); d.userData.id = id;
   add(d, box(w, 0.1, 0.95), wood, 0, 0.82, 0); add(d, box(w - 0.12, 0.42, 0.06), wood, 0, 0.56, 0.36);
@@ -41,7 +42,7 @@ function desk(g, id, x, z, w, wood, glows) {
   const lampOn = new T.MeshStandardMaterial({ color: 0x9d94ad, emissive: 0x000000, roughness: 0.5 });
   add(d, cyl(0.09, 0.09, 0.04), DARK, -w / 2 + 0.25, 0.89, 0.18); add(d, new T.SphereGeometry(0.085, 18, 12), lampOn, -w / 2 + 0.25, 0.98, 0.18);
   add(d, cyl(0.075, 0.06, 0.14), 0xfffaf0, w / 2 - 0.3, 0.94, 0.18); add(d, box(0.3, 0.07, 0.22), 0x7f9fc4, w / 2 - 0.35, 0.9, -0.2, { r: [0, 0.3, 0] }); add(d, box(0.28, 0.06, 0.2), 0xe3a76f, w / 2 - 0.35, 0.965, -0.2, { r: [0, 0.1, 0] });
-  g.add(d); chair(g, x, z - 0.85); glows[id] = { glow, lampOn };
+  g.add(d); chair(g, x, z - 0.85); glows[id] = { glow, lampOn, desk: d, w, papers: null };
 }
 function sofa(g, x, z, turn, color) {
   const s = new T.Group(); s.position.set(x, 0, z); s.rotation.y = turn;
@@ -113,15 +114,42 @@ export function createScene(canvas, { onPick, onFrame, still }) {
   const glass = mat(0xcfe6ea, { transparent: true, opacity: 0.22, roughness: 0.1 }); add(up, box(0.05, 2.3, 5.2), glass, 1.75, 1.15, -1.85, { cast: false }); for (const z of [-4.4, -1.85, 0.75]) add(up, box(0.09, 2.35, 0.09), WOOD, 1.75, 1.17, z); add(up, box(0.1, 0.09, 5.2), WOOD, 1.75, 2.35, -1.85);
   const meet = new T.Group(); meet.position.set(3.95, 0, -1.3); meet.userData.id = 'meet'; add(meet, cyl(1.25, 1.25, 0.1, 40), WOOD, 0, 0.8, 0); add(meet, cyl(0.12, 0.42, 0.76), DARK, 0, 0.38, 0); add(meet, box(0.3, 0.02, 0.4), 0xfffaf0, 0.4, 0.865, 0.3, { r: [0, 0.5, 0] }); add(meet, box(0.3, 0.02, 0.4), 0xfffaf0, -0.5, 0.865, -0.2, { r: [0, -0.8, 0] }); up.add(meet); spots.meet = { g: up, x: 3.95, y: 1.4, z: -1.3 };
   for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + 0.3; chair(up, 3.95 + Math.sin(a) * 1.7, -1.3 + Math.cos(a) * 1.7, a + Math.PI, [0xb9a3dc, 0xe8c9a4, 0x9fc0b0][i % 3]); }
-  add(up, box(2.6, 1.3, 0.08), WOOD, 4, 1.9, -D / 2 + 0.05); add(up, box(2.42, 1.12, 0.03), 0xfffdf8, 4, 1.9, -D / 2 + 0.1, { cast: false }); hang(up, 3.95, 2.35, -1.3, bulbs);
+  add(up, box(2.6, 1.3, 0.08), WOOD, 4, 1.9, -D / 2 + 0.05); const boardTex = paint(640, 296, () => {}); add(up, new T.PlaneGeometry(2.42, 1.12), new T.MeshStandardMaterial({ map: boardTex, roughness: 0.9 }), 4, 1.9, -D / 2 + 0.1, { cast: false }).userData.id = 'meet'; hang(up, 3.95, 2.35, -1.3, bulbs);
   sofa(up, 3.4, 3.2, Math.PI, 0x8fa9c9); plant(up, 5.35, 3.5, 1.2); plant(up, -5.3, 3.8, 1.05, 0xb9a3dc); plant(up, 1.1, 1.7, 0.9, 0xf1e2cb); plant(up, -5.35, -1.6, 0.8);
 
   const cab = new T.Group(); cab.position.set(LIFT.x, 0, LIFT.z); add(cab, box(1.32, 0.08, 1.2), WOOD, 0, 0.06, 0); add(cab, box(1.32, 2.3, 0.05), 0xe9c9a0, 0, 1.2, -0.58); add(cab, box(1.32, 0.08, 1.2), WOOD, 0, 2.36, 0); add(cab, new T.SphereGeometry(0.08, 14, 10), bulbs, 0, 2.26, 0, { cast: false }); scene.add(cab);
 
+  settle(down, [people.claude, people.codex, people.gemini]); settle(up, [people.luo, people.nova]); settle(cab);
+  sun.shadow.autoUpdate = false; // see draw()
   const lamps = [[0.8, 2.3, 1.9, down], [-1.6, 2.2, 0.2, down], [4, 2.2, -1.2, up], [-2.4, 2.3, 0, up]].map(([x, y, z, g]) => { const l = new T.PointLight(0xffbf72, 0, 9, 1.7); l.position.set(x, y, z); g.add(l); return l; });
 
+  // The meeting room's board: the next confirmed meeting, or that there is none.
+  function drawBoard({ title, line }) {
+    const c = boardTex.image, x = c.getContext('2d'); x.fillStyle = '#fffdf8'; x.fillRect(0, 0, c.width, c.height); x.textAlign = 'center'; x.fillStyle = '#4b3568'; x.font = '600 42px "Segoe UI", "Microsoft YaHei", sans-serif';
+    const t = [...title]; x.fillText(t.length > 26 ? `${t.slice(0, 25).join('')}…` : title, c.width / 2, 140, c.width - 50); x.fillStyle = '#6b6078'; x.font = '500 30px "Segoe UI", sans-serif'; x.fillText(line, c.width / 2, 196, c.width - 50); boardTex.needsUpdate = true;
+  }
+  // One sheet per open task on the books on its member's desk, eight at most.
+  function drawPapers(all) {
+    for (const id in glows) {
+      const g = glows[id]; if (g.papers) { g.desk.remove(g.papers); g.papers.traverse((o) => o.geometry && o.geometry.dispose()); g.papers = null; }
+      const list = (all[id] || []).slice(0, 8); if (!list.length) continue; g.papers = new T.Group(); g.desk.add(g.papers);
+      list.forEach((c, i) => add(g.papers, box(0.3, 0.024, 0.24), new T.Color(c).getHex(), g.w / 2 - 0.35, 1.01 + i * 0.028, -0.2, { r: [0, ((i * 37) % 9 - 4) * 0.05, 0], cast: false })); settle(g.papers);
+    }
+  }
+  // A sheet that goes from one desk to another: only after a task really changed hands in the records.
+  const flying = [];
+  function pass(from, to, color) {
+    if (still || !awake || !glows[from] || !glows[to] || from === to || flying.length > 5) return;
+    const at = (id) => glows[id].desk.getWorldPosition(new T.Vector3()).add(new T.Vector3(0, 1, 0)), m = add(scene, box(0.34, 0.02, 0.44), new T.Color(color).getHex(), 0, 0, 0); m.userData.alone = true; flying.push({ m, a: at(from), b: at(to), t: -0.35 * flying.length }); m.visible = false;
+  }
+  function fly(dt) {
+    for (let i = flying.length; i--;) { const f = flying[i]; f.t += dt / 1.7; if (f.t < 0) continue; if (f.t >= 1) { scene.remove(f.m); f.m.geometry.dispose(); flying.splice(i, 1); continue; } const e = f.t * f.t * (3 - 2 * f.t); f.m.visible = true; f.m.position.lerpVectors(f.a, f.b, e); f.m.position.y += Math.sin(e * Math.PI) * 1.3; f.m.rotation.set(Math.sin(f.t * 9) * 0.25, e * Math.PI * 2, 0); }
+  }
+
   // The board on the wall shows the real tasks, one note each, in the colour of their state.
+  let pinned = [];
   function drawWall(notes) {
+    pinned = notes.slice(0, 21).map((n) => n.id);
     const c = wallTex.image, x = c.getContext('2d'); x.fillStyle = '#d8b07e'; x.fillRect(0, 0, c.width, c.height);
     x.fillStyle = '#b98a5626'; for (let i = 0; i < 700; i++) x.fillRect((i * 97) % c.width, (i * 53) % c.height, 3, 3);
     if (!notes.length) { x.fillStyle = '#5b3d28'; x.font = '600 34px "Segoe UI", sans-serif'; x.textAlign = 'center'; x.fillText('No open tasks', c.width / 2, c.height / 2 + 10); }
@@ -150,14 +178,19 @@ export function createScene(canvas, { onPick, onFrame, still }) {
     v.set(s.x, s.y + s.g.position.y, s.z).project(cam);
     return { x: (v.x + 1) / 2 * wide, y: (1 - v.y) / 2 * tall };
   }
+  const LAMP = { work: 0x2fae72, active: 0x2fae72, wait: 0xe0507a, hand: 0xd9962c, open: 0x3c8fd9 };
   function draw(now, once) {
-    const dt = Math.min(0.1, (now - last) / 1000); last = now; clock += dt;
+    const dt = Math.min(0.1, (now - last) / 1000); last = now; clock += dt; fly(dt);
     const k = still || once ? 1 : 1 - Math.exp(-dt * 6); for (const n in view) view[n] += (goal[n] - view[n]) * k;
     const to = floor === 'up' ? UP : floor === 'down' ? 0 : cabY; cabY += (to - cabY) * (still ? 1 : 1 - Math.exp(-dt * 3)); cab.position.y = cabY; cab.visible = floor === 'all' || Math.abs(cabY - to) < 2.2;
-    for (const id in people) if (glows[id]) { const w = states[id] === 'work'; people[id].userData.tick(clock, dt, states[id]); const g = glows[id]; g.glow.color.setHex(w ? 0xbff5d8 : 0x8d95a6); g.lampOn.color.setHex(w ? 0x2fae72 : states[id] === 'hand' ? 0xd9962c : 0x9d94ad); g.lampOn.emissive.setHex(w ? 0x2fae72 : states[id] === 'hand' ? 0x7a4d0c : 0x000000); g.lampOn.emissiveIntensity = w ? 0.9 + Math.sin(clock * 4) * 0.4 : 0.5; }
+    for (const id in people) if (glows[id]) { const s = states[id], w = s === 'work' || s === 'active', c = LAMP[s], g = glows[id]; people[id].userData.tick(clock, dt, s, still); g.glow.color.setHex(w ? 0xbff5d8 : s === 'wait' ? 0xffd3df : s === 'open' ? 0xcfe5f9 : 0x8d95a6); g.lampOn.color.setHex(c || 0x9d94ad); g.lampOn.emissive.setHex(c || 0x000000); g.lampOn.emissiveIntensity = w || s === 'wait' ? 0.9 + Math.sin(clock * 4) * 0.4 : 0.4; }
+    // Shadows are half the work, and with everybody at a desk a third of the pictures is enough for them.
+    if (dirty || once || drawn++ % 3 === 0) sun.shadow.needsUpdate = true;
     aim(); r.render(scene, cam); onFrame(where); dirty = false;
   }
-  function loop(now) { if (!awake) return; frame = requestAnimationFrame(loop); if (now - last >= 32) draw(now); }
+  let drawn = 0;
+  const lively = () => dirty || flying.length || hands.size || Math.abs(cabY - (floor === 'up' ? UP : floor === 'down' ? 0 : cabY)) > 0.01 || Object.keys(view).some((n) => Math.abs(goal[n] - view[n]) > 0.002) || Object.values(states).some((s) => s === 'work' || s === 'active' || s === 'wait');
+  function loop(now) { if (!awake) return; frame = requestAnimationFrame(loop); if (now - last >= (lively() ? 32 : 65)) draw(now); }
   const wake = (on) => { on = on && !document.hidden; if (on === awake) return; awake = on; cancelAnimationFrame(frame); if (on) { last = performance.now(); if (still) poke(); else frame = requestAnimationFrame(loop); } };
 
   // One finger or the mouse turns the house, two fingers zoom and move it, the right button or Shift moves it.
@@ -175,7 +208,7 @@ export function createScene(canvas, { onPick, onFrame, still }) {
   const ray = new T.Raycaster();
   function pick(e) {
     const b = canvas.getBoundingClientRect(); aim(); ray.setFromCamera(new T.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), cam);
-    for (const h of ray.intersectObjects([down, up].filter((g) => g.visible), true)) { let o = h.object; while (o && !o.userData.id) o = o.parent; if (o) return onPick(o.userData.id); if (!h.object.material.transparent) return onPick(null); }
+    for (const h of ray.intersectObjects([down, up].filter((g) => g.visible), true)) { let o = h.object; while (o && !o.userData.id) o = o.parent; if (o) return onPick(o.userData.id, o === wall && h.uv && h.object.material.map ? pinned[Math.floor((h.uv.x * 768 - 15) / 105) + 7 * Math.floor(((1 - h.uv.y) * 320 - 18) / 98)] : undefined); if (!h.object.material.transparent) return onPick(null); }
     onPick(null);
   }
   document.addEventListener('visibilitychange', () => wake(wanted)); let wanted = false;
@@ -186,7 +219,7 @@ export function createScene(canvas, { onPick, onFrame, still }) {
     floor(f) { floor = f; down.visible = f !== 'up'; up.visible = f !== 'down'; Object.assign(goal, HOME[f]); poke(); },
     focus(id) { const s = spots[id]; if (!s) return; goal.x = s.x; goal.z = s.z; goal.y = s.g.position.y + 0.9; goal.zoom = Math.max(goal.zoom, 1.5); poke(); },
     home() { Object.assign(goal, HOME[floor]); poke(); }, zoomBy,
-    states(s) { states = s; poke(); }, wall(n) { drawWall(n); poke(); },
+    states(s) { states = s; poke(); }, wall(n) { drawWall(n); poke(); }, board(b) { drawBoard(b); poke(); }, papers(p) { drawPapers(p); poke(); }, pass,
     night(on) { sun.intensity = on ? 0.35 : 2.6; sun.color.setHex(on ? 0x9fb4ff : 0xffe2b8); sky.intensity = on ? 0.55 : 1.5; sky.color.setHex(on ? 0x8c93d8 : 0xfff4e2); lamps.forEach((l) => { l.intensity = on ? 15 : 0; }); bulbs.emissiveIntensity = on ? 2.4 : 0.3; panes.color.setHex(on ? 0x27305c : 0xbfe0ee); panes.emissive.setHex(on ? 0x1b2452 : 0x9fd0e8); poke(); },
     show(on) { wanted = on; wake(on); },
     floorOf: (id) => (spots[id] ? (spots[id].g === up ? 'up' : 'down') : null),
